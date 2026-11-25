@@ -7,6 +7,7 @@ import nociceptionAssayRouter from './controllers/mechanistic_analysis/nocicepti
 import adventitiousAgentsRouter from './controllers/safety_assessment/adventitious_agents/router';
 import safetyAssessmentRouter from './controllers/safety_assessment/router';
 import inducedInflammationRouter from './controllers/safety_assessment/induced_inflammation/router';
+import hypersensitivityRouter from './controllers/safety_assessment/hypersensitivity/router';
 import mycoplasmaTestingRouter from './controllers/safety_assessment/mycoplasma_testing/router';
 import woundHealingRouter from './controllers/efficacy_assessment/wound_healing/router';
 import barrierIntegrityRouter from './controllers/efficacy_assessment/barrier_integrity/router';
@@ -31,6 +32,7 @@ router.use('/safety-assessment', safetyAssessmentRouter);
 router.use('/safety_assessment', safetyAssessmentRouter);
 router.use('/induced-inflammation', inducedInflammationRouter);
 router.use('/induced_inflammation', inducedInflammationRouter);
+router.use('/hypersensitivity', hypersensitivityRouter);
 router.use('/mycoplasma-testing', mycoplasmaTestingRouter);
 router.use('/mycoplasma_testing', mycoplasmaTestingRouter);
 router.use('/wound-healing', woundHealingRouter);

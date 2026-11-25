@@ -676,17 +676,18 @@ var nociceptionAssaySchema = new mongoose5.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
+    assay_name: { type: String },
     category: { type: String, default: "mechanistic_analysis" },
     calculation_method: { type: String, default: "2^(-\u0394\u0394Ct)" },
-    control_group: { type: String },
-    reference_gene: { type: String },
-    batches: [{ type: String }],
-    skipped_sheets: [{ type: String }],
-    formulas: { type: mongoose5.Schema.Types.Mixed, default: {} },
+    calibrator: { type: String },
+    markers: [{ type: String }],
+    samples: [{ type: mongoose5.Schema.Types.Mixed }],
     results: [{ type: mongoose5.Schema.Types.Mixed }],
-    graph: { type: mongoose5.Schema.Types.Mixed, default: {} },
-    notes: [{ type: String }],
+    graphs: { type: mongoose5.Schema.Types.Mixed, default: {} },
+    images: { type: mongoose5.Schema.Types.Mixed, default: {} },
     file: { type: mongoose5.Schema.Types.Mixed, default: {} },
+    file_url: { type: String },
+    link: { type: String },
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -821,10 +822,48 @@ var WoundHealing = mongoose7.model(
   "wound_healings"
 );
 
-// libs/shared-utils/src/lib/database/mongo_db/models/induced_inflammation.ts
+// libs/shared-utils/src/lib/database/mongo_db/models/hypersensitivity.ts
 import mongoose8 from "mongoose";
 import mongoosePaginate6 from "mongoose-paginate-v2";
-var inducedInflammationSchema = new mongoose8.Schema(
+var hypersensitivitySchema = new mongoose8.Schema(
+  {
+    id: { type: Number, unique: true },
+    project_id: { type: Number },
+    category: { type: String, default: "hypersensitivity" },
+    drug_name: { type: String },
+    batch_no: { type: String },
+    analysis_types: [{ type: String }],
+    input_images_received: { type: Number, default: 0 },
+    results: { type: mongoose8.Schema.Types.Mixed, default: {} },
+    errors: { type: mongoose8.Schema.Types.Mixed, default: null },
+    graphs: { type: mongoose8.Schema.Types.Mixed, default: {} },
+    cd25_file: { type: String },
+    ifngamma_file: { type: String },
+    status: { type: String, default: "completed" },
+    is_active: { type: Boolean, default: true },
+    created_by_id: { type: Number },
+    updated_by_id: { type: Number }
+  },
+  { timestamps: true }
+);
+hypersensitivitySchema.pre("save", async function() {
+  if (this.isNew && this.id == null) {
+    const latestDocument = await this.constructor.findOne({}, {}, { sort: { id: -1 } });
+    this.id = latestDocument ? latestDocument.id + 1 : 1;
+  }
+});
+hypersensitivitySchema.index({ id: 1, createdAt: -1, project_id: 1, category: 1 });
+hypersensitivitySchema.plugin(mongoosePaginate6);
+var Hypersensitivity = mongoose8.model(
+  "hypersensitivity",
+  hypersensitivitySchema,
+  "hypersensitivities"
+);
+
+// libs/shared-utils/src/lib/database/mongo_db/models/induced_inflammation.ts
+import mongoose9 from "mongoose";
+import mongoosePaginate7 from "mongoose-paginate-v2";
+var inducedInflammationSchema = new mongoose9.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
@@ -838,7 +877,7 @@ var inducedInflammationSchema = new mongoose8.Schema(
     test_drug_group: { type: String },
     reference_drug_group: { type: String },
     available_sample_groups: [{ type: String }],
-    warnings: [{ type: mongoose8.Schema.Types.Mixed }],
+    warnings: [{ type: mongoose9.Schema.Types.Mixed }],
     blank: { type: Number },
     n_blank: { type: Number },
     relative_potency: {
@@ -847,17 +886,17 @@ var inducedInflammationSchema = new mongoose8.Schema(
       method: { type: String }
     },
     standard_curve: {
-      parameters: { type: mongoose8.Schema.Types.Mixed },
-      table: [{ type: mongoose8.Schema.Types.Mixed }]
+      parameters: { type: mongoose9.Schema.Types.Mixed },
+      table: [{ type: mongoose9.Schema.Types.Mixed }]
     },
     potency_curve: {
-      parameters: { type: mongoose8.Schema.Types.Mixed },
-      table: [{ type: mongoose8.Schema.Types.Mixed }]
+      parameters: { type: mongoose9.Schema.Types.Mixed },
+      table: [{ type: mongoose9.Schema.Types.Mixed }]
     },
-    samples: [{ type: mongoose8.Schema.Types.Mixed }],
-    graphs: { type: mongoose8.Schema.Types.Mixed, default: {} },
-    exports: { type: mongoose8.Schema.Types.Mixed, default: {} },
-    uploaded_file: { type: mongoose8.Schema.Types.Mixed },
+    samples: [{ type: mongoose9.Schema.Types.Mixed }],
+    graphs: { type: mongoose9.Schema.Types.Mixed, default: {} },
+    exports: { type: mongoose9.Schema.Types.Mixed, default: {} },
+    uploaded_file: { type: mongoose9.Schema.Types.Mixed },
     message: { type: String },
     success: { type: Boolean },
     status: { type: String, default: "completed" },
@@ -874,27 +913,27 @@ inducedInflammationSchema.pre("save", async function() {
   }
 });
 inducedInflammationSchema.index({ id: 1, createdAt: -1, project_id: 1, category: 1 });
-inducedInflammationSchema.plugin(mongoosePaginate6);
-var InducedInflammation = mongoose8.model(
+inducedInflammationSchema.plugin(mongoosePaginate7);
+var InducedInflammation = mongoose9.model(
   "induced_inflammation",
   inducedInflammationSchema,
   "induced_inflammations"
 );
 
 // libs/shared-utils/src/lib/database/mongo_db/models/mycoplasma_testing.ts
-import mongoose9 from "mongoose";
-import mongoosePaginate7 from "mongoose-paginate-v2";
-var replicateItemSchema = new mongoose9.Schema(
+import mongoose10 from "mongoose";
+import mongoosePaginate8 from "mongoose-paginate-v2";
+var replicateItemSchema = new mongoose10.Schema(
   {
     replicate: { type: String },
-    target_ct: { type: mongoose9.Schema.Types.Mixed },
-    positive_control_ct: { type: mongoose9.Schema.Types.Mixed },
-    negative_control_ct: { type: mongoose9.Schema.Types.Mixed },
+    target_ct: { type: mongoose10.Schema.Types.Mixed },
+    positive_control_ct: { type: mongoose10.Schema.Types.Mixed },
+    negative_control_ct: { type: mongoose10.Schema.Types.Mixed },
     result: { type: String }
   },
   { _id: false, strict: false }
 );
-var mycoplasmaTestingSchema = new mongoose9.Schema(
+var mycoplasmaTestingSchema = new mongoose10.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
@@ -902,9 +941,9 @@ var mycoplasmaTestingSchema = new mongoose9.Schema(
     sample_id: { type: String },
     result: { type: String },
     replicates: [replicateItemSchema],
-    internal_control_ct: { type: mongoose9.Schema.Types.Mixed, default: null },
+    internal_control_ct: { type: mongoose10.Schema.Types.Mixed, default: null },
     extraction_blank: { type: String },
-    warnings: [{ type: mongoose9.Schema.Types.Mixed }],
+    warnings: [{ type: mongoose10.Schema.Types.Mixed }],
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -919,24 +958,24 @@ mycoplasmaTestingSchema.pre("save", async function() {
   }
 });
 mycoplasmaTestingSchema.index({ id: 1, createdAt: -1, project_id: 1, category: 1 });
-mycoplasmaTestingSchema.plugin(mongoosePaginate7);
-var MycoplasmaTesting = mongoose9.model(
+mycoplasmaTestingSchema.plugin(mongoosePaginate8);
+var MycoplasmaTesting = mongoose10.model(
   "mycoplasma_testing",
   mycoplasmaTestingSchema,
   "mycoplasma_testings"
 );
 
 // libs/shared-utils/src/lib/database/mongo_db/models/barrier_integrity.ts
-import mongoose10 from "mongoose";
-import mongoosePaginate8 from "mongoose-paginate-v2";
-var blankResistanceSchema = new mongoose10.Schema(
+import mongoose11 from "mongoose";
+import mongoosePaginate9 from "mongoose-paginate-v2";
+var blankResistanceSchema = new mongoose11.Schema(
   {
     values: [{ type: Number }],
     mean: { type: Number }
   },
   { _id: false }
 );
-var barrierResultItemSchema = new mongoose10.Schema(
+var barrierResultItemSchema = new mongoose11.Schema(
   {
     sample_name: { type: String },
     avg: { type: Number },
@@ -946,21 +985,21 @@ var barrierResultItemSchema = new mongoose10.Schema(
   },
   { _id: false }
 );
-var barrierIntegritySchema = new mongoose10.Schema(
+var barrierIntegritySchema = new mongoose11.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
     category: { type: String, default: "efficacy_assessment" },
-    input_payload: { type: mongoose10.Schema.Types.Mixed, default: {} },
+    input_payload: { type: mongoose11.Schema.Types.Mixed, default: {} },
     calculation_method: { type: String, default: "TEER = (R_sample - R_blank) x membrane_area" },
     membrane_area: { type: Number },
     blank_resistance: blankResistanceSchema,
     groups: [{ type: String }],
-    raw_resistance: { type: mongoose10.Schema.Types.Mixed, default: {} },
-    sample_minus_blank: { type: mongoose10.Schema.Types.Mixed, default: {} },
-    teer_values: { type: mongoose10.Schema.Types.Mixed, default: {} },
+    raw_resistance: { type: mongoose11.Schema.Types.Mixed, default: {} },
+    sample_minus_blank: { type: mongoose11.Schema.Types.Mixed, default: {} },
+    teer_values: { type: mongoose11.Schema.Types.Mixed, default: {} },
     results: [barrierResultItemSchema],
-    graphs: { type: mongoose10.Schema.Types.Mixed, default: {} },
+    graphs: { type: mongoose11.Schema.Types.Mixed, default: {} },
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -975,17 +1014,17 @@ barrierIntegritySchema.pre("save", async function() {
   }
 });
 barrierIntegritySchema.index({ id: 1, createdAt: -1, project_id: 1, category: 1 });
-barrierIntegritySchema.plugin(mongoosePaginate8);
-var BarrierIntegrity = mongoose10.model(
+barrierIntegritySchema.plugin(mongoosePaginate9);
+var BarrierIntegrity = mongoose11.model(
   "barrier_integrity",
   barrierIntegritySchema,
   "barrier_integrities"
 );
 
 // libs/shared-utils/src/lib/database/mongo_db/models/file_upload.ts
-import mongoose11 from "mongoose";
-import mongoosePaginate9 from "mongoose-paginate-v2";
-var fileUploadSchema = new mongoose11.Schema(
+import mongoose12 from "mongoose";
+import mongoosePaginate10 from "mongoose-paginate-v2";
+var fileUploadSchema = new mongoose12.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
@@ -1002,7 +1041,7 @@ var fileUploadSchema = new mongoose11.Schema(
     expires_at: { type: Date },
     status: { type: String, default: "active" },
     is_active: { type: Boolean, default: true },
-    metadata: { type: mongoose11.Schema.Types.Mixed, default: {} },
+    metadata: { type: mongoose12.Schema.Types.Mixed, default: {} },
     created_by_id: { type: Number },
     updated_by_id: { type: Number }
   },
@@ -1045,8 +1084,8 @@ fileUploadSchema.pre("save", async function() {
   }
 });
 fileUploadSchema.index({ id: 1, createdAt: -1, project_id: 1, category: 1, sub_category: 1, object_key: 1, expires_at: 1 });
-fileUploadSchema.plugin(mongoosePaginate9);
-var FileUpload = mongoose11.model(
+fileUploadSchema.plugin(mongoosePaginate10);
+var FileUpload = mongoose12.model(
   "file_upload",
   fileUploadSchema,
   "file_upload"
@@ -1309,17 +1348,18 @@ var buildNociceptionAssayAggregationPipeline = (query, sort, skip, limit) => {
         _id: 0,
         id: "$id",
         project_id: "$project_id",
+        assay_name: "$assay_name",
         category: "$category",
         calculation_method: "$calculation_method",
-        control_group: "$control_group",
-        reference_gene: "$reference_gene",
-        batches: "$batches",
-        skipped_sheets: "$skipped_sheets",
-        formulas: "$formulas",
+        calibrator: "$calibrator",
+        markers: "$markers",
+        samples: "$samples",
         results: "$results",
-        graph: "$graph",
-        notes: "$notes",
+        graphs: "$graphs",
+        images: "$images",
         file: "$file",
+        file_url: "$file_url",
+        link: "$link",
         status: "$status",
         is_active: "$is_active",
         created_by_id: "$created_by_id",
@@ -1677,16 +1717,44 @@ var ListWoundHealing = async (query, per_page, page_no, sort) => {
   return { resp, pagination };
 };
 
-// libs/shared-utils/src/lib/database/mongo_db/repository/induced_inflammation.ts
-var buildInducedInflammationAggregationPipeline = (query, sort, skip, limit) => {
+// libs/shared-utils/src/lib/database/mongo_db/repository/hypersensitivity.ts
+var normalizeQuery = (query) => {
+  const normalized = { ...query };
+  if (normalized.id !== void 0 && !isNaN(Number(normalized.id))) {
+    normalized.id = Number(normalized.id);
+  }
+  if (normalized.project_id !== void 0 && !isNaN(Number(normalized.project_id))) {
+    normalized.project_id = Number(normalized.project_id);
+  }
+  if (Array.isArray(normalized.$or)) {
+    normalized.$or = normalized.$or.map((cond) => {
+      const normalizedCond = { ...cond };
+      if (normalizedCond.id !== void 0 && !isNaN(Number(normalizedCond.id))) {
+        normalizedCond.id = Number(normalizedCond.id);
+      }
+      if (normalizedCond.project_id !== void 0 && !isNaN(Number(normalizedCond.project_id))) {
+        normalizedCond.project_id = Number(normalizedCond.project_id);
+      }
+      return normalizedCond;
+    });
+  }
+  if (Array.isArray(normalized.$and)) {
+    normalized.$and = normalized.$and.map((cond) => {
+      const normalizedCond = { ...cond };
+      if (normalizedCond.id !== void 0 && !isNaN(Number(normalizedCond.id))) {
+        normalizedCond.id = Number(normalizedCond.id);
+      }
+      if (normalizedCond.project_id !== void 0 && !isNaN(Number(normalizedCond.project_id))) {
+        normalizedCond.project_id = Number(normalizedCond.project_id);
+      }
+      return normalizedCond;
+    });
+  }
+  return normalized;
+};
+var buildHypersensitivityAggregationPipeline = (query, sort, skip, limit) => {
   const projectCollection = Project.collection.collectionName;
-  const normalizedQuery = { ...query };
-  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
-    normalizedQuery.id = Number(normalizedQuery.id);
-  }
-  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
-    normalizedQuery.project_id = Number(normalizedQuery.project_id);
-  }
+  const normalizedQuery = normalizeQuery(query);
   const pipeline = [
     { $match: normalizedQuery },
     {
@@ -1711,26 +1779,13 @@ var buildInducedInflammationAggregationPipeline = (query, sort, skip, limit) => 
         category: "$category",
         drug_name: "$drug_name",
         batch_no: "$batch_no",
-        marker: "$marker",
-        dilution_factor: "$dilution_factor",
-        subtract_blank: "$subtract_blank",
-        method: "$method",
-        test_drug_group: "$test_drug_group",
-        reference_drug_group: "$reference_drug_group",
-        available_sample_groups: "$available_sample_groups",
-        warnings: "$warnings",
-        blank: "$blank",
-        n_blank: "$n_blank",
-        relative_potency: "$relative_potency",
-        standard_curve: "$standard_curve",
-        potency_curve: "$potency_curve",
-        samples: "$samples",
+        analysis_types: "$analysis_types",
+        input_images_received: "$input_images_received",
+        results: "$results",
+        errors: "$errors",
         graphs: "$graphs",
-        exports: "$exports",
-        uploaded_file: "$uploaded_file",
-        meta: "$meta",
-        message: "$message",
-        success: "$success",
+        cd25_file: "$cd25_file",
+        ifngamma_file: "$ifngamma_file",
         status: "$status",
         is_active: "$is_active",
         created_by_id: "$created_by_id",
@@ -1767,24 +1822,18 @@ var buildInducedInflammationAggregationPipeline = (query, sort, skip, limit) => 
   }
   return pipeline;
 };
-var GetInducedInflammation = async (query) => {
-  const data = await InducedInflammation.aggregate(
-    buildInducedInflammationAggregationPipeline(query, { createdAt: -1 }, 0, 1)
+var GetHypersensitivity = async (query) => {
+  const data = await Hypersensitivity.aggregate(
+    buildHypersensitivityAggregationPipeline(query, { createdAt: -1 }, 0, 1)
   ).exec();
   return data && data.length > 0 ? data[0] : null;
 };
-var ListInducedInflammation = async (query, per_page, page_no, sort) => {
-  const normalizedQuery = { ...query };
-  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
-    normalizedQuery.id = Number(normalizedQuery.id);
-  }
-  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
-    normalizedQuery.project_id = Number(normalizedQuery.project_id);
-  }
-  const total_record = await InducedInflammation.countDocuments(normalizedQuery);
+var ListHypersensitivity = async (query, per_page, page_no, sort) => {
+  const normalizedQuery = normalizeQuery(query);
+  const total_record = await Hypersensitivity.countDocuments(normalizedQuery);
   if (per_page === -1) {
-    const resp2 = await InducedInflammation.aggregate(
-      buildInducedInflammationAggregationPipeline(query, sort)
+    const resp2 = await Hypersensitivity.aggregate(
+      buildHypersensitivityAggregationPipeline(query, sort)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -1795,8 +1844,8 @@ var ListInducedInflammation = async (query, per_page, page_no, sort) => {
     return { resp: resp2, pagination: pagination2 };
   }
   const skip_record = (page_no - 1) * per_page;
-  const resp = await InducedInflammation.aggregate(
-    buildInducedInflammationAggregationPipeline(query, sort, skip_record, per_page)
+  const resp = await Hypersensitivity.aggregate(
+    buildHypersensitivityAggregationPipeline(query, sort, skip_record, per_page)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
@@ -1806,6 +1855,21 @@ var ListInducedInflammation = async (query, per_page, page_no, sort) => {
     total_pages
   };
   return { resp, pagination };
+};
+var UpsertHypersensitivity = async (query, data) => {
+  const normalizedQuery = normalizeQuery(query);
+  let existing = await Hypersensitivity.findOne(normalizedQuery);
+  if (!existing) {
+    if (data.id == null) {
+      const latestDoc = await Hypersensitivity.findOne({}, {}, { sort: { id: -1 } });
+      data.id = latestDoc?.id ? latestDoc.id + 1 : 1;
+    }
+  }
+  return await Hypersensitivity.findOneAndUpdate(normalizedQuery, data, {
+    upsert: true,
+    new: true,
+    setDefaultsOnInsert: true
+  });
 };
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/mycoplasma_testing.ts
@@ -2487,6 +2551,19 @@ var ProjectService = class {
       throw err;
     }
   }
+  async createHypersensitivity(data) {
+    try {
+      const existing = await getOne(Hypersensitivity, { project_id: data.project_id });
+      if (!existing) {
+        return await createDocument(Hypersensitivity, data);
+      }
+      await updateDocument(Hypersensitivity, { project_id: data.project_id }, { is_active: true, updatedAt: /* @__PURE__ */ new Date() });
+      return existing;
+    } catch (err) {
+      console.log("Error createHypersensitivity ====>>>", err);
+      throw err;
+    }
+  }
   async createMycoplasmaTesting(data) {
     try {
       const existing = await getOne(MycoplasmaTesting, { project_id: data.project_id });
@@ -2557,6 +2634,10 @@ var isInducedInflammationSubmodule = (sub) => {
   const n = normalizeStr(sub);
   return n.includes("induced_inflammation") || n.includes("inflammation") || n.includes("inflam");
 };
+var isHypersensitivitySubmodule = (sub) => {
+  const n = normalizeStr(sub);
+  return n.includes("hypersensitivity") || n.includes("hyper");
+};
 var isMycoplasmaSubmodule = (sub) => {
   const n = normalizeStr(sub);
   return n.includes("mycoplasma") || n.includes("myco");
@@ -2579,6 +2660,7 @@ var resolveModuleFlags = (body) => {
     hasGrowthFactor: false,
     hasAdventitious: false,
     hasInducedInflammation: false,
+    hasHypersensitivity: false,
     hasMycoplasma: false,
     hasWoundHealing: false,
     hasBarrierIntegrity: false
@@ -2605,11 +2687,13 @@ var resolveModuleFlags = (body) => {
       if (subList.length === 0 || subList.some((s) => normalizeStr(s) === "all")) {
         flags.hasAdventitious = true;
         flags.hasInducedInflammation = true;
+        flags.hasHypersensitivity = true;
         flags.hasMycoplasma = true;
       } else {
         for (const s of subList) {
           if (isAdventitiousSubmodule(s)) flags.hasAdventitious = true;
           if (isInducedInflammationSubmodule(s)) flags.hasInducedInflammation = true;
+          if (isHypersensitivitySubmodule(s)) flags.hasHypersensitivity = true;
           if (isMycoplasmaSubmodule(s)) flags.hasMycoplasma = true;
         }
       }
@@ -2617,6 +2701,7 @@ var resolveModuleFlags = (body) => {
       for (const s of subList) {
         if (isAdventitiousSubmodule(s)) flags.hasAdventitious = true;
         if (isInducedInflammationSubmodule(s)) flags.hasInducedInflammation = true;
+        if (isHypersensitivitySubmodule(s)) flags.hasHypersensitivity = true;
         if (isMycoplasmaSubmodule(s)) flags.hasMycoplasma = true;
       }
     }
@@ -2694,6 +2779,18 @@ var initAssayRecords = async (projectId, body, userId) => {
       batch_no: body.batch_no || "",
       marker: body.marker || "",
       method: body.method || "shared",
+      status: body.status || "new",
+      is_active: true,
+      created_by_id: userId,
+      createdAt: /* @__PURE__ */ new Date()
+    });
+  }
+  if (flags.hasHypersensitivity) {
+    await newService.createHypersensitivity({
+      project_id: projectId,
+      category: "hypersensitivity",
+      drug_name: body.drug_name || "",
+      batch_no: body.batch_no || "",
       status: body.status || "new",
       is_active: true,
       created_by_id: userId,
@@ -3610,8 +3707,11 @@ var Handler3 = class {
       if (!(typeof query?.project_id === "undefined")) {
         filterQuery.project_id = isNaN(Number(query?.project_id)) ? query?.project_id : Number(query?.project_id);
       }
-      if (!(typeof query?.control_group === "undefined")) {
-        filterQuery.control_group = query?.control_group;
+      if (!(typeof query?.calibrator === "undefined")) {
+        filterQuery.calibrator = query?.calibrator;
+      }
+      if (!(typeof query?.assay_name === "undefined")) {
+        filterQuery.assay_name = { $regex: query?.assay_name, $options: "i" };
       }
       if (!(typeof query?.status === "undefined")) {
         filterQuery.status = query?.status;
@@ -3638,22 +3738,23 @@ import { z as z3 } from "zod";
 var NociceptionAssaySchema = z3.object({
   id: z3.union([z3.number(), z3.string()]).optional(),
   project_id: z3.union([z3.number(), z3.string()]).optional(),
+  assay_name: z3.string().optional(),
   category: z3.string().optional().default("mechanistic_analysis"),
   calculation_method: z3.string().optional(),
-  control_group: z3.string().optional(),
-  reference_gene: z3.string().optional(),
-  batches: z3.array(z3.string()).optional(),
-  skipped_sheets: z3.array(z3.string()).optional(),
-  formulas: z3.any().optional(),
+  calibrator: z3.string().optional(),
+  markers: z3.array(z3.string()).optional(),
+  samples: z3.array(z3.any()).optional(),
   results: z3.any().optional(),
-  graph: z3.any().optional(),
-  notes: z3.array(z3.string()).optional(),
+  graphs: z3.any().optional(),
+  images: z3.any().optional(),
   file: z3.any().optional(),
+  file_url: z3.string().optional(),
+  link: z3.string().optional(),
   status: z3.string().optional(),
   is_active: z3.boolean().optional()
 }).passthrough();
 function validateNociceptionAssay(req, res, next) {
-  let payloadToValidate = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) && !req.body.calculation_method && !req.body.control_group ? { ...req.body.data, ...req.body } : req.body;
+  let payloadToValidate = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) ? { ...req.body.data, ...req.body } : req.body;
   const result = NociceptionAssaySchema.safeParse(payloadToValidate);
   if (!result.success) {
     const issues = result?.error?.issues || [];
@@ -3997,14 +4098,14 @@ var router_default5 = router5;
 // apps/backend_service/src/controllers/safety_assessment/router.ts
 import express8 from "express";
 
-// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/router.ts
+// apps/backend_service/src/controllers/safety_assessment/hypersensitivity/router.ts
 import express6 from "express";
 
-// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/service.ts
-var InducedInflammationService = class {
+// apps/backend_service/src/controllers/safety_assessment/hypersensitivity/service.ts
+var HypersensitivityService = class {
   async create(data) {
     try {
-      return await createDocument(InducedInflammation, data);
+      return await createDocument(Hypersensitivity, data);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
@@ -4012,7 +4113,7 @@ var InducedInflammationService = class {
   }
   async upsert(query, data) {
     try {
-      return await upsertDocument(InducedInflammation, query, data);
+      return await UpsertHypersensitivity(query, data);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
@@ -4020,7 +4121,7 @@ var InducedInflammationService = class {
   }
   async update(query, data) {
     try {
-      return await updateDocument(InducedInflammation, query, data);
+      return await updateDocument(Hypersensitivity, query, data);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
@@ -4028,7 +4129,7 @@ var InducedInflammationService = class {
   }
   async delete(query) {
     try {
-      return await deleteDocument(InducedInflammation, query);
+      return await deleteDocument(Hypersensitivity, query);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
@@ -4036,7 +4137,7 @@ var InducedInflammationService = class {
   }
   async get(query) {
     try {
-      return await GetInducedInflammation(query);
+      return await GetHypersensitivity(query);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
@@ -4044,85 +4145,127 @@ var InducedInflammationService = class {
   }
   async list(query, per_page, page_no, sort) {
     try {
-      return await ListInducedInflammation(query, per_page, page_no, sort);
+      return await ListHypersensitivity(query, per_page, page_no, sort);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
     }
   }
 };
-var service_default5 = InducedInflammationService;
+var service_default5 = HypersensitivityService;
 
-// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/handler.ts
+// apps/backend_service/src/controllers/safety_assessment/hypersensitivity/handler.ts
 var newService5 = new service_default5();
 var jsonWebToken5 = new JsonWebToken();
+function normalizePayload3(body, query) {
+  if (!body || typeof body !== "object") {
+    body = {};
+  }
+  if (body.data && typeof body.data === "object" && !Array.isArray(body.data)) {
+    body = { ...body.data, ...body };
+    delete body.data;
+  }
+  if (!body.project_id && query?.project_id) {
+    body.project_id = query.project_id;
+  }
+  if (body.project_id !== void 0 && !isNaN(Number(body.project_id))) {
+    body.project_id = Number(body.project_id);
+  }
+  if (!body.category) {
+    body.category = "hypersensitivity";
+  }
+  if (body.status === void 0) {
+    body.status = "completed";
+  }
+  if (body.is_active === void 0) {
+    body.is_active = true;
+  }
+  return body;
+}
 var Handler5 = class {
   async create(req, res, next) {
     try {
       let { body, headers, query } = req;
+      let decoded = {};
       if (headers?.authorization) {
         let token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            let decoded = await jsonWebToken5.verify(token);
-            body.created_by_id = decoded?.ID;
+            decoded = await jsonWebToken5.verify(token);
           } catch {
           }
         }
       }
-      if (!body?.project_id && query?.project_id) {
-        body.project_id = query.project_id;
-      }
-      if (!body?.category) {
-        body.category = "safety_assessment";
-      }
+      body = normalizePayload3(body, query);
       body.is_active = true;
+      if (decoded?.ID) {
+        body.created_by_id = decoded?.ID;
+      }
       body.createdAt = /* @__PURE__ */ new Date();
       let resp = await newService5.create(body);
-      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Created Successfully"));
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Created Successfully"));
     } catch (err) {
       next(err);
     }
   }
   async upsert(req, res, next) {
     try {
-      let { body } = req;
+      let { body, headers, query: reqQuery } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken5.verify(token);
+          } catch {
+          }
+        }
+      }
+      body = normalizePayload3(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
+      if (decoded?.ID) {
+        body.updated_by_id = decoded?.ID;
+      }
       let query = {};
-      if (body?.id) {
-        query.id = body.id;
-      } else if (body?.category && body?.project_id) {
+      if (body?.id !== void 0 && !isNaN(Number(body.id))) {
+        query = { id: Number(body.id) };
+      } else if (body?.project_id !== void 0 && body?.category) {
         query = {
-          "$and": [
-            { "category": body?.category },
-            { "project_id": body?.project_id }
+          $and: [
+            { project_id: Number(body.project_id) },
+            { category: body.category }
           ]
         };
-      } else if (body?.project_id) {
-        query = {
-          "$and": [
-            { "category": body?.category || "safety_assessment" },
-            { "project_id": body?.project_id }
-          ]
-        };
+      } else if (body?.project_id !== void 0) {
+        query = { project_id: Number(body.project_id) };
       } else {
-        query = { "category": body?.category || "safety_assessment" };
+        query = { category: body?.category || "hypersensitivity" };
       }
       let resp = await newService5.upsert(query, body);
-      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Upserted Successfully"));
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Upserted Successfully"));
     } catch (err) {
       next(err);
     }
   }
   async update(req, res, next) {
     try {
-      let { body, params } = req;
+      let { body, params, query: reqQuery } = req;
+      body = normalizePayload3(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService5.update(query, body);
-      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Updated Successfully"));
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Updated Successfully"));
     } catch (err) {
       next(err);
     }
@@ -4130,11 +4273,20 @@ var Handler5 = class {
   async delete(req, res, next) {
     try {
       let { params } = req;
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService5.delete(query);
-      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Deleted Successfully"));
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Deleted Successfully"));
     } catch (err) {
       next(err);
     }
@@ -4142,12 +4294,21 @@ var Handler5 = class {
   async get(req, res, next) {
     try {
       let { params } = req;
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService5.get(query);
       if (resp) {
-        return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Retrieved Successfully"));
+        return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Retrieved Successfully"));
       } else {
         return res.status(404).json(apiResponse.FAILURE_RESP({}, {
           name: "Record Not Found Error",
@@ -4181,9 +4342,6 @@ var Handler5 = class {
       if (!(typeof query?.batch_no === "undefined")) {
         filterQuery.batch_no = query?.batch_no;
       }
-      if (!(typeof query?.marker === "undefined")) {
-        filterQuery.marker = query?.marker;
-      }
       let sort = { "createdAt": -1 };
       let per_page = parseInt(query?.per_page) || -1;
       let page_no = 1;
@@ -4193,7 +4351,7 @@ var Handler5 = class {
       if (and_conditions.length > 0)
         filterQuery = { "$and": and_conditions };
       let resp = await newService5.list(filterQuery, per_page, page_no, sort);
-      return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "InducedInflammation retrieved Successfully"));
+      return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "Hypersensitivity retrieved Successfully"));
     } catch (err) {
       next(err);
     }
@@ -4201,50 +4359,29 @@ var Handler5 = class {
 };
 var handler_default5 = Handler5;
 
-// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/validation.ts
+// apps/backend_service/src/controllers/safety_assessment/hypersensitivity/validation.ts
 import { z as z5 } from "zod";
-var RelativePotencySchema = z5.object({
-  value: z5.number().optional(),
-  unit: z5.string().optional(),
-  method: z5.string().optional()
-}).passthrough();
-var StandardCurveSchema = z5.object({
-  parameters: z5.any().optional(),
-  table: z5.array(z5.any()).optional()
-}).passthrough();
-var PotencyCurveSchema = z5.object({
-  parameters: z5.any().optional(),
-  table: z5.array(z5.any()).optional()
-}).passthrough();
-var InducedInflammationSchema = z5.object({
+var HypersensitivitySchema = z5.object({
+  id: z5.union([z5.number(), z5.string()]).optional(),
   project_id: z5.union([z5.number(), z5.string()]).optional(),
   category: z5.string().optional(),
   drug_name: z5.string().optional(),
   batch_no: z5.string().optional(),
-  marker: z5.string().optional(),
-  dilution_factor: z5.number().optional(),
-  subtract_blank: z5.boolean().optional(),
-  method: z5.string().optional(),
-  test_drug_group: z5.string().optional(),
-  reference_drug_group: z5.string().optional(),
-  available_sample_groups: z5.array(z5.string()).optional(),
-  warnings: z5.array(z5.any()).optional(),
-  blank: z5.number().optional(),
-  n_blank: z5.number().optional(),
-  relative_potency: RelativePotencySchema.optional(),
-  standard_curve: StandardCurveSchema.optional(),
-  potency_curve: PotencyCurveSchema.optional(),
-  samples: z5.array(z5.any()).optional(),
+  analysis_types: z5.array(z5.string()).optional(),
+  input_images_received: z5.number().optional(),
+  results: z5.any().optional(),
+  errors: z5.any().optional(),
   graphs: z5.any().optional(),
-  exports: z5.any().optional(),
-  uploaded_file: z5.any().optional(),
-  message: z5.string().optional(),
-  success: z5.boolean().optional(),
+  cd25_file: z5.string().optional(),
+  ifngamma_file: z5.string().optional(),
   status: z5.string().optional(),
-  is_active: z5.boolean().optional()
+  is_active: z5.boolean().optional(),
+  created_by_id: z5.number().optional(),
+  updated_by_id: z5.number().optional()
 }).passthrough();
-function validateInducedInflammation(req, res, next) {
-  const result = InducedInflammationSchema.safeParse(req.body);
+function validateHypersensitivity(req, res, next) {
+  const payload = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) ? { ...req.body.data, ...req.body } : req.body;
+  const result = HypersensitivitySchema.safeParse(payload);
   if (!result.success) {
     const issues = result?.error?.issues || [];
     return res.status(500).json(apiResponse.FAILURE_RESP({}, issues, "Validation Failed"));
@@ -4252,12 +4389,12 @@ function validateInducedInflammation(req, res, next) {
   return next();
 }
 
-// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/router.ts
+// apps/backend_service/src/controllers/safety_assessment/hypersensitivity/router.ts
 var newHandler5 = new handler_default5();
 var router6 = express6.Router();
-router6.post("/create", authentication, validateInducedInflammation, newHandler5.create);
-router6.post("/:id/update", authentication, validateInducedInflammation, newHandler5.update);
-router6.post("/upsert", authentication, validateInducedInflammation, newHandler5.upsert);
+router6.post("/create", authentication, validateHypersensitivity, newHandler5.create);
+router6.post("/:id/update", authentication, validateHypersensitivity, newHandler5.update);
+router6.post("/upsert", authentication, validateHypersensitivity, newHandler5.upsert);
 router6.delete("/:id/delete", authentication, newHandler5.delete);
 router6.get("/:id", authentication, newHandler5.get);
 router6.get("", authentication, newHandler5.list);
@@ -4558,6 +4695,7 @@ router8.use("/adventitious-agents", router_default5);
 router8.use("/adventitious_agents", router_default5);
 router8.use("/induced-inflammation", router_default6);
 router8.use("/induced_inflammation", router_default6);
+router8.use("/hypersensitivity", router_default6);
 router8.use("/mycoplasma-testing", router_default7);
 router8.use("/mycoplasma_testing", router_default7);
 router8.use("/", router_default5);
@@ -4974,7 +5112,7 @@ var service_default8 = BarrierIntegrityService;
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/handler.ts
 var newService8 = new service_default8();
 var jsonWebToken8 = new JsonWebToken();
-function normalizePayload3(body, query) {
+function normalizePayload4(body, query) {
   if (!body || typeof body !== "object") {
     body = {};
   }
@@ -5019,7 +5157,7 @@ var Handler8 = class {
           }
         }
       }
-      body = normalizePayload3(body, query);
+      body = normalizePayload4(body, query);
       body.is_active = true;
       if (decoded?.ID) {
         body.created_by_id = decoded?.ID;
@@ -5044,7 +5182,7 @@ var Handler8 = class {
           }
         }
       }
-      body = normalizePayload3(body, reqQuery);
+      body = normalizePayload4(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
       if (decoded?.ID) {
         body.updated_by_id = decoded?.ID;
@@ -5073,7 +5211,7 @@ var Handler8 = class {
   async update(req, res, next) {
     try {
       let { body, params, query: reqQuery } = req;
-      body = normalizePayload3(body, reqQuery);
+      body = normalizePayload4(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
       let idParam = params?.id;
       let query = {};
@@ -5305,6 +5443,7 @@ var DashboardService = class {
         growthStats,
         adventitiousStats,
         inducedInflammationStats,
+        hypersensitivityStats,
         mycoplasmaStats,
         woundHealingStats,
         barrierIntegrityStats,
@@ -5313,6 +5452,7 @@ var DashboardService = class {
         mechGrowthProjects,
         safetyAdvProjects,
         safetyInflamProjects,
+        safetyHyperProjects,
         safetyMycoProjects,
         effWoundProjects,
         effBarrierProjects
@@ -5321,6 +5461,7 @@ var DashboardService = class {
         this.getSubmoduleMetric(GrowthFactorQuantification, assayFilter),
         this.getSubmoduleMetric(AdventitiousAgents, assayFilter),
         this.getSubmoduleMetric(InducedInflammation, assayFilter),
+        this.getSubmoduleMetric(Hypersensitivity, assayFilter),
         this.getSubmoduleMetric(MycoplasmaTesting, assayFilter),
         this.getSubmoduleMetric(WoundHealing, assayFilter),
         this.getSubmoduleMetric(BarrierIntegrity, assayFilter),
@@ -5329,12 +5470,13 @@ var DashboardService = class {
         GrowthFactorQuantification.distinct("project_id", assayFilter),
         AdventitiousAgents.distinct("project_id", assayFilter),
         InducedInflammation.distinct("project_id", assayFilter),
+        Hypersensitivity.distinct("project_id", assayFilter),
         MycoplasmaTesting.distinct("project_id", assayFilter),
         WoundHealing.distinct("project_id", assayFilter),
         BarrierIntegrity.distinct("project_id", assayFilter)
       ]);
       const mechProjectIds = new Set([...mechNociProjects, ...mechGrowthProjects].filter((id) => id != null));
-      const safetyProjectIds = new Set([...safetyAdvProjects, ...safetyInflamProjects, ...safetyMycoProjects].filter((id) => id != null));
+      const safetyProjectIds = new Set([...safetyAdvProjects, ...safetyInflamProjects, ...safetyHyperProjects, ...safetyMycoProjects].filter((id) => id != null));
       const effProjectIds = new Set([...effWoundProjects, ...effBarrierProjects].filter((id) => id != null));
       const allAssayProjectIds = /* @__PURE__ */ new Set([
         ...mechProjectIds,
@@ -5365,8 +5507,8 @@ var DashboardService = class {
       };
       const safetyAssessmentModule = {
         name: "Safety Assessment",
-        total_assays: adventitiousStats.total + inducedInflammationStats.total + mycoplasmaStats.total,
-        status: this.mergeStatuses(adventitiousStats.status, inducedInflammationStats.status, mycoplasmaStats.status)
+        total_assays: adventitiousStats.total + inducedInflammationStats.total + hypersensitivityStats.total + mycoplasmaStats.total,
+        status: this.mergeStatuses(adventitiousStats.status, inducedInflammationStats.status, hypersensitivityStats.status, mycoplasmaStats.status)
       };
       const efficacyAssessmentModule = {
         name: "Efficacy Assessment",
@@ -5404,6 +5546,11 @@ var DashboardService = class {
               label: "Induced Inflammation",
               total: inducedInflammationStats.total,
               status: inducedInflammationStats.status
+            },
+            hypersensitivity: {
+              label: "Hypersensitivity",
+              total: hypersensitivityStats.total,
+              status: hypersensitivityStats.status
             },
             mycoplasma_testing: {
               label: "Mycoplasma Testing",
@@ -7576,6 +7723,7 @@ router15.use("/safety-assessment", router_default8);
 router15.use("/safety_assessment", router_default8);
 router15.use("/induced-inflammation", router_default6);
 router15.use("/induced_inflammation", router_default6);
+router15.use("/hypersensitivity", router_default6);
 router15.use("/mycoplasma-testing", router_default7);
 router15.use("/mycoplasma_testing", router_default7);
 router15.use("/wound-healing", router_default9);

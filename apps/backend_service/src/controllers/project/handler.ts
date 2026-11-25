@@ -36,6 +36,11 @@ const isInducedInflammationSubmodule = (sub: any) => {
     return n.includes('induced_inflammation') || n.includes('inflammation') || n.includes('inflam');
 };
 
+const isHypersensitivitySubmodule = (sub: any) => {
+    const n = normalizeStr(sub);
+    return n.includes('hypersensitivity') || n.includes('hyper');
+};
+
 const isMycoplasmaSubmodule = (sub: any) => {
     const n = normalizeStr(sub);
     return n.includes('mycoplasma') || n.includes('myco');
@@ -62,6 +67,7 @@ const resolveModuleFlags = (body: any) => {
         hasGrowthFactor: false,
         hasAdventitious: false,
         hasInducedInflammation: false,
+        hasHypersensitivity: false,
         hasMycoplasma: false,
         hasWoundHealing: false,
         hasBarrierIntegrity: false
@@ -95,11 +101,13 @@ const resolveModuleFlags = (body: any) => {
             if (subList.length === 0 || subList.some(s => normalizeStr(s) === 'all')) {
                 flags.hasAdventitious = true;
                 flags.hasInducedInflammation = true;
+                flags.hasHypersensitivity = true;
                 flags.hasMycoplasma = true;
             } else {
                 for (const s of subList) {
                     if (isAdventitiousSubmodule(s)) flags.hasAdventitious = true;
                     if (isInducedInflammationSubmodule(s)) flags.hasInducedInflammation = true;
+                    if (isHypersensitivitySubmodule(s)) flags.hasHypersensitivity = true;
                     if (isMycoplasmaSubmodule(s)) flags.hasMycoplasma = true;
                 }
             }
@@ -107,6 +115,7 @@ const resolveModuleFlags = (body: any) => {
             for (const s of subList) {
                 if (isAdventitiousSubmodule(s)) flags.hasAdventitious = true;
                 if (isInducedInflammationSubmodule(s)) flags.hasInducedInflammation = true;
+                if (isHypersensitivitySubmodule(s)) flags.hasHypersensitivity = true;
                 if (isMycoplasmaSubmodule(s)) flags.hasMycoplasma = true;
             }
         }
@@ -194,6 +203,19 @@ const initAssayRecords = async (projectId: number, body: any, userId?: any) => {
             batch_no: body.batch_no || "",
             marker: body.marker || "",
             method: body.method || "shared",
+            status: body.status || "new",
+            is_active: true,
+            created_by_id: userId,
+            createdAt: new Date()
+        });
+    }
+
+    if (flags.hasHypersensitivity) {
+        await newService.createHypersensitivity({
+            project_id: projectId,
+            category: "hypersensitivity",
+            drug_name: body.drug_name || "",
+            batch_no: body.batch_no || "",
             status: body.status || "new",
             is_active: true,
             created_by_id: userId,

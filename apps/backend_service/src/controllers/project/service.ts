@@ -4,6 +4,7 @@ import {
     GrowthFactorQuantification,
     AdventitiousAgents,
     InducedInflammation,
+    Hypersensitivity,
     MycoplasmaTesting,
     WoundHealing,
     BarrierIntegrity,
@@ -126,6 +127,19 @@ class ProjectService {
             return existing;
         } catch (err) {
             console.log("Error createInducedInflammation ====>>>", err);
+            throw err;
+        }
+    }
+    async createHypersensitivity(data: any) {
+        try {
+            const existing = await getOne(Hypersensitivity, { project_id: data.project_id });
+            if (!existing) {
+                return await createDocument(Hypersensitivity, data);
+            }
+            await updateDocument(Hypersensitivity, { project_id: data.project_id }, { is_active: true, updatedAt: new Date() });
+            return existing;
+        } catch (err) {
+            console.log("Error createHypersensitivity ====>>>", err);
             throw err;
         }
     }

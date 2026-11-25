@@ -4,6 +4,7 @@ import {
     GrowthFactorQuantification,
     AdventitiousAgents,
     InducedInflammation,
+    Hypersensitivity,
     MycoplasmaTesting,
     WoundHealing,
     BarrierIntegrity,
@@ -84,6 +85,7 @@ class DashboardService {
                 growthStats,
                 adventitiousStats,
                 inducedInflammationStats,
+                hypersensitivityStats,
                 mycoplasmaStats,
                 woundHealingStats,
                 barrierIntegrityStats,
@@ -92,6 +94,7 @@ class DashboardService {
                 mechGrowthProjects,
                 safetyAdvProjects,
                 safetyInflamProjects,
+                safetyHyperProjects,
                 safetyMycoProjects,
                 effWoundProjects,
                 effBarrierProjects
@@ -100,6 +103,7 @@ class DashboardService {
                 this.getSubmoduleMetric(GrowthFactorQuantification, assayFilter),
                 this.getSubmoduleMetric(AdventitiousAgents, assayFilter),
                 this.getSubmoduleMetric(InducedInflammation, assayFilter),
+                this.getSubmoduleMetric(Hypersensitivity, assayFilter),
                 this.getSubmoduleMetric(MycoplasmaTesting, assayFilter),
                 this.getSubmoduleMetric(WoundHealing, assayFilter),
                 this.getSubmoduleMetric(BarrierIntegrity, assayFilter),
@@ -108,6 +112,7 @@ class DashboardService {
                 GrowthFactorQuantification.distinct('project_id', assayFilter),
                 AdventitiousAgents.distinct('project_id', assayFilter),
                 InducedInflammation.distinct('project_id', assayFilter),
+                Hypersensitivity.distinct('project_id', assayFilter),
                 MycoplasmaTesting.distinct('project_id', assayFilter),
                 WoundHealing.distinct('project_id', assayFilter),
                 BarrierIntegrity.distinct('project_id', assayFilter)
@@ -115,7 +120,7 @@ class DashboardService {
 
             // Assigned project sets
             const mechProjectIds = new Set([...mechNociProjects, ...mechGrowthProjects].filter(id => id != null));
-            const safetyProjectIds = new Set([...safetyAdvProjects, ...safetyInflamProjects, ...safetyMycoProjects].filter(id => id != null));
+            const safetyProjectIds = new Set([...safetyAdvProjects, ...safetyInflamProjects, ...safetyHyperProjects, ...safetyMycoProjects].filter(id => id != null));
             const effProjectIds = new Set([...effWoundProjects, ...effBarrierProjects].filter(id => id != null));
 
             const allAssayProjectIds = new Set([
@@ -158,8 +163,8 @@ class DashboardService {
 
             const safetyAssessmentModule = {
                 name: "Safety Assessment",
-                total_assays: adventitiousStats.total + inducedInflammationStats.total + mycoplasmaStats.total,
-                status: this.mergeStatuses(adventitiousStats.status, inducedInflammationStats.status, mycoplasmaStats.status)
+                total_assays: adventitiousStats.total + inducedInflammationStats.total + hypersensitivityStats.total + mycoplasmaStats.total,
+                status: this.mergeStatuses(adventitiousStats.status, inducedInflammationStats.status, hypersensitivityStats.status, mycoplasmaStats.status)
             };
 
             const efficacyAssessmentModule = {
@@ -204,6 +209,11 @@ class DashboardService {
                             label: "Induced Inflammation",
                             total: inducedInflammationStats.total,
                             status: inducedInflammationStats.status
+                        },
+                        hypersensitivity: {
+                            label: "Hypersensitivity",
+                            total: hypersensitivityStats.total,
+                            status: hypersensitivityStats.status
                         },
                         mycoplasma_testing: {
                             label: "Mycoplasma Testing",

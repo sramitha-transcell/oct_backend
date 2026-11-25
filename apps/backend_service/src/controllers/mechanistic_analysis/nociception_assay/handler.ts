@@ -210,8 +210,12 @@ class Handler {
                 filterQuery.project_id = isNaN(Number(query?.project_id)) ? query?.project_id : Number(query?.project_id);
             }
 
-            if (!(typeof query?.control_group === 'undefined')) {
-                filterQuery.control_group = query?.control_group;
+            if (!(typeof query?.calibrator === 'undefined')) {
+                filterQuery.calibrator = query?.calibrator;
+            }
+
+            if (!(typeof query?.assay_name === 'undefined')) {
+                filterQuery.assay_name = { $regex: query?.assay_name, $options: 'i' };
             }
 
             if (!(typeof query?.status === 'undefined')) {
