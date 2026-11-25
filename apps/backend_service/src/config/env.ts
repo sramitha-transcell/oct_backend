@@ -1,11 +1,19 @@
 import dotenv from 'dotenv';
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-// Load main .env file
-const envPath = path.resolve(process.cwd(), '.env');
-if (fs.existsSync(envPath)) {
-    dotenv.config({ path: envPath });
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Load main .env file (try root .env, apps/backend_service/.env, or fallback to default dotenv)
+const rootEnvPath = path.resolve(process.cwd(), '.env');
+const localEnvPath = path.resolve(__dirname, '../../.env');
+
+if (fs.existsSync(rootEnvPath)) {
+    dotenv.config({ path: rootEnvPath });
+} else if (fs.existsSync(localEnvPath)) {
+    dotenv.config({ path: localEnvPath });
 } else {
     dotenv.config();
 }
@@ -34,6 +42,12 @@ export interface GlobalEnvConfig {
     B2_REGION?: string;
     B2_BUCKET?: string;
 
+   BUCKET_NAME?: string;
+   BUCKET_ACCESS_URL?: string;
+   BUCKET_CREDENTIALS?: any;
+
+    
+
     // Optional API URL to fetch env from
     ENV_API_URL?: string;
 
@@ -52,13 +66,25 @@ const backendServicePort = parseInt(
     10
 );
 
+function parseBucketCredentials() {
+    const raw = process.env.BUCKET_CREDENTIALS || process.env.GCP_CREDENTIALS || process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+    if (raw) {
+        try {
+            return typeof raw === 'string' ? JSON.parse(raw) : raw;
+        } catch (e) {
+            console.error('Failed to parse BUCKET_CREDENTIALS from env:', e);
+        }
+    }
+    return undefined;
+}
+
 export let GlobalEnv: GlobalEnvConfig = {
     SERVICE_NAME: currentServiceName,
     PORT: backendServicePort,
 
     // Common configurations (outside)
     DB_CONNECTION_STRING: process.env.DB_CONNECTION_STRING || "mongodb+srv://oct_admin:transcell@oct.dmlydcw.mongodb.net/oct",
-    JWT_SECRET: process.env.JWT_SECRET || "yNVrBBM+oAOWOEcXPFjJuvXXpUq/4XR1KuSGX/i+slF+oE/geu2uW25PXjfWS9pwjmTry3WXn7q0DH7I+vNSjw==",
+    JWT_SECRET: process.env.JWT_SECRET || "yNVrBBM+oAOWOEcXPFjJuvXXpUq/4XR1KuSGX/i+slF+oE/geu2uW25PXjfWS9pwjmTry3WXn7q0DH7I+vNSjw==1111",
     EXPIRY_TIME: process.env.EXPIRY_TIME || "3d",
     SSO_ENCRYPTION_KEY: process.env.SSO_ENCRYPTION_KEY || "0123456789abcdxy0123456789abcdxy",
     OTP_EXPIRY_MINUTES: parseInt(process.env.OTP_EXPIRY_MINUTES || "10", 10),
@@ -69,6 +95,10 @@ export let GlobalEnv: GlobalEnvConfig = {
     B2_REGION: process.env.B2_REGION || "us-east-005",
     B2_BUCKET: process.env.B2_BUCKET || "transcell",
     ENV_API_URL: process.env.ENV_API_URL || "",
+
+    BUCKET_NAME: process.env.BUCKET_NAME || "transcell-mlr-bucket",
+    BUCKET_ACCESS_URL: process.env.BUCKET_ACCESS_URL || "https://storage.googleapis.com/transcell-mlr-bucket/",
+    BUCKET_CREDENTIALS: parseBucketCredentials(),
 
     // Object for each microservice with its own port
     SERVICES: {

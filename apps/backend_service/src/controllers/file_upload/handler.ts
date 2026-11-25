@@ -87,6 +87,45 @@ class Handler {
     }
 
     /**
+     * Upload a folder containing multiple images / files to Google Cloud Storage (GCP):
+     * Uploads each image one by one to GCP and returns the public file URLs.
+     */
+    async gcpUploadFolder(req: any, res: any, next: any) {
+        try {
+            const files = req.files as Express.Multer.File[] | undefined;
+            const body = req.body || {};
+            const query = req.query || {};
+
+            const folder = body.folder || query.folder || body.module || query.module || 'wound_healing';
+            const folderPath = body.folder_path || body.folderPath || query.folder_path || query.folderPath;
+            const bucket = body.bucket || query.bucket;
+            const includeBase64 = body.include_base64 === true || body.include_base64 === 'true' || query.include_base64 === 'true';
+            const outputJsonPath = body.output_json_path || body.outputJsonPath || query.output_json_path || query.outputJsonPath;
+
+            const bodyFiles = body.files || body.images;
+
+            const resp = await newService.gcpUploadFolder({
+                files: files && files.length > 0 ? files : bodyFiles,
+                folderPath,
+                folder,
+                module: folder,
+                bucket,
+                includeBase64,
+                outputJsonPath
+            });
+
+            return res.status(200).json(
+                apiResponse.SUCCESS_RESP(
+                    resp,
+                    `GCP Folder upload completed: ${resp.uploaded_count} of ${resp.total_files} files uploaded to Google Cloud Storage successfully`
+                )
+            );
+        } catch (err: any) {
+            next(err);
+        }
+    }
+
+    /**
      * Generate presigned download URL for an existing file in B2
      */
     async getPresignedDownloadUrl(req: any, res: any, next: any) {
@@ -401,7 +440,7 @@ class Handler {
                 sort[queryParams.sort_by] = order;
             }
 
-            const result = await newService.listRecords(mongoQuery, perPage, pageNo, sort);
+            const result = await newService.list(mongoQuery, perPage, pageNo, sort);
 
             return res.status(200).json(
                 apiResponse.SUCCESS_RESP(result, 'File records fetched successfully')
@@ -504,6 +543,98 @@ class Handler {
         } catch (err: any) {
             next(err);
         }
+    }
+
+    /**
+     * Upload single Base64 file to Google Cloud Storage (GCP)
+     * Matches the specification in docs/klwer.txt
+     */
+    async file_upload(req: any, res: any, next: any) {
+        try {
+            const { filetype = "", module = "", base64_data = "", extension = "" } = req.body;
+            try {
+                const fileupload_data = {
+                    filetype,
+                    module,
+                    base64_data,
+                    extension,
+                    ...req.body
+                };
+
+                const rp = await newService.file_upload(fileupload_data);
+                return res.status(200).json({
+                    "meta": {
+                        "status": true,
+                        "message": "link created successfully"
+                    },
+                    "data": {
+                        "link": rp.details.data
+                    }
+                });
+            } catch (err: any) {
+                return res.status(400).json(apiResponse.FAILURE_RESP({}, {
+                    name: "Error occurred during file upload",
+                    message: err?.message || err
+                }, "Error occurred during file upload"));
+            }
+        } catch (err: any) {
+            next(err);
+        }
+    }
+
+    /**
+     * Alias for file_upload
+     */
+    async gcpFileUpload(req: any, res: any, next: any) {
+        return await this.file_upload(req, res, next);
+    }
+
+    /**
+     * Delete file or entire folder from Google Cloud Storage (GCP)
+     * Supports passing folder, folder_name, module, object_key, or file_url in body or query
+     */
+    async deleteGcpFile(req: any, res: any, next: any) {
+        try {
+            const object_key = req.body?.object_key || req.body?.objectKey || req.query?.object_key || req.query?.objectKey || req.params?.key;
+            const file_url = req.body?.file_url || req.body?.fileUrl || req.body?.url || req.query?.file_url || req.query?.fileUrl || req.query?.url;
+            const folder = req.body?.folder || req.body?.folder_name || req.body?.folderName || req.body?.module || req.query?.folder || req.query?.folder_name || req.query?.module;
+            const bucket = req.body?.bucket || req.query?.bucket;
+
+            const resp = await newService.deleteGcpFile({
+                object_key,
+                file_url,
+                folder,
+                bucket
+            });
+
+            if (!resp.success && resp.status_code === 404) {
+                return res.status(404).json(
+                    apiResponse.FAILURE_RESP({}, {
+                        name: 'NotFound',
+                        message: resp.message
+                    }, resp.message)
+                );
+            }
+
+            return res.status(200).json(
+                apiResponse.SUCCESS_RESP(resp, resp.message || 'Deleted successfully from GCP')
+            );
+        } catch (err: any) {
+            console.error("Handler Error in deleteGcpFile ======>>>>", err);
+            return res.status(500).json(
+                apiResponse.FAILURE_RESP({}, {
+                    name: 'GcpDeleteError',
+                    message: err?.message || String(err)
+                }, err?.message || 'Error deleting from GCP')
+            );
+        }
+    }
+
+    /**
+     * Alias for deleteGcpFile
+     */
+    async file_delete(req: any, res: any, next: any) {
+        return await this.deleteGcpFile(req, res, next);
     }
 }
 

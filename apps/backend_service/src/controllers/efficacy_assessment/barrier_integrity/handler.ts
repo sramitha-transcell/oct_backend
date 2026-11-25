@@ -4,19 +4,64 @@ import { apiResponse, JsonWebToken } from "@oct-backend/shared-utils";
 
 const jsonWebToken = new JsonWebToken();
 
+function normalizePayload(body: any, query?: any) {
+    if (!body || typeof body !== 'object') {
+        body = {};
+    }
+
+    if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
+        body = {
+            ...body.data,
+            ...body,
+            data: body.data,
+        };
+    }
+
+    if ((body.project_id === undefined || body.project_id === null || body.project_id === '') && query?.project_id) {
+        body.project_id = query.project_id;
+    }
+
+    if (body.project_id !== undefined && body.project_id !== null && !isNaN(Number(body.project_id))) {
+        body.project_id = Number(body.project_id);
+    }
+    if (body.id !== undefined && body.id !== null && !isNaN(Number(body.id))) {
+        body.id = Number(body.id);
+    }
+
+    if (!body.category) {
+        body.category = 'efficacy_assessment';
+    }
+    if (body.status === undefined) {
+        body.status = 'completed';
+    }
+    if (body.is_active === undefined) {
+        body.is_active = true;
+    }
+
+    return body;
+}
+
 class Handler {
 
     async create(req: any, res: any, next: any) {
         try {
-            let { body, headers } = req;
+            let { body, headers, query } = req;
+            let decoded: any = {};
             if (headers?.authorization) {
                 let token = headers.authorization.split(" ")[1];
                 if (token) {
-                    let decoded = await jsonWebToken.verify(token);
-                    body.created_by_id = decoded?.ID;
+                    try {
+                        decoded = await jsonWebToken.verify(token);
+                    } catch {
+                        // ignore error
+                    }
                 }
             }
+            body = normalizePayload(body, query);
             body.is_active = true;
+            if (decoded?.ID) {
+                body.created_by_id = decoded?.ID;
+            }
             body.createdAt = new Date();
             let resp = await newService.create(body);
 
@@ -28,22 +73,38 @@ class Handler {
 
     async upsert(req: any, res: any, next: any) {
         try {
-            let { body } = req;
+            let { body, headers, query: reqQuery } = req;
+            let decoded: any = {};
+            if (headers?.authorization) {
+                let token = headers.authorization.split(" ")[1];
+                if (token) {
+                    try {
+                        decoded = await jsonWebToken.verify(token);
+                    } catch {
+                        // ignore error
+                    }
+                }
+            }
+            body = normalizePayload(body, reqQuery);
             body.updatedAt = new Date();
+            if (decoded?.ID) {
+                body.updated_by_id = decoded?.ID;
+            }
+
             let query: any = {};
-            if (body?.id) {
-                query.id = body.id;
-            } else if (body?.category && body?.project_id) {
+            if (body?.id !== undefined && !isNaN(Number(body.id))) {
+                query = { id: Number(body.id) };
+            } else if (body?.project_id !== undefined && body?.category) {
                 query = {
-                    "$and": [
-                        { "category": body?.category },
-                        { "project_id": body?.project_id }
+                    $and: [
+                        { project_id: Number(body.project_id) },
+                        { category: body.category }
                     ]
                 };
-            } else if (body?.project_id) {
-                query = { "project_id": body?.project_id };
+            } else if (body?.project_id !== undefined) {
+                query = { project_id: Number(body.project_id) };
             } else {
-                query = { "category": body?.category || "efficacy_assessment" };
+                query = { category: body?.category || "efficacy_assessment" };
             }
             let resp = await newService.upsert(query, body);
 
@@ -55,11 +116,21 @@ class Handler {
 
     async update(req: any, res: any, next: any) {
         try {
-            let { body, params } = req;
+            let { body, params, query: reqQuery } = req;
+            body = normalizePayload(body, reqQuery);
             body.updatedAt = new Date();
-            let query = {
-                "id": params?.id
-            };
+            let idParam = params?.id;
+            let query: any = {};
+            if (idParam !== undefined && !isNaN(Number(idParam))) {
+                query = {
+                    $or: [
+                        { id: Number(idParam) },
+                        { project_id: Number(idParam) }
+                    ]
+                };
+            } else {
+                query = { id: idParam };
+            }
             let resp = await newService.update(query, body);
 
             return res.status(200).json(apiResponse.SUCCESS_RESP(resp, 'BarrierIntegrity Updated Successfully'));
@@ -71,9 +142,18 @@ class Handler {
     async delete(req: any, res: any, next: any) {
         try {
             let { params } = req;
-            let query = {
-                "id": params?.id
-            };
+            let idParam = params?.id;
+            let query: any = {};
+            if (idParam !== undefined && !isNaN(Number(idParam))) {
+                query = {
+                    $or: [
+                        { id: Number(idParam) },
+                        { project_id: Number(idParam) }
+                    ]
+                };
+            } else {
+                query = { id: idParam };
+            }
             let resp = await newService.delete(query);
             return res.status(200).json(apiResponse.SUCCESS_RESP(resp, 'BarrierIntegrity Deleted Successfully'));
         } catch (err) {
@@ -84,9 +164,18 @@ class Handler {
     async get(req: any, res: any, next: any) {
         try {
             let { params } = req;
-            let query = {
-                "id": params?.id
-            };
+            let idParam = params?.id;
+            let query: any = {};
+            if (idParam !== undefined && !isNaN(Number(idParam))) {
+                query = {
+                    $or: [
+                        { id: Number(idParam) },
+                        { project_id: Number(idParam) }
+                    ]
+                };
+            } else {
+                query = { id: idParam };
+            }
             
             let resp = await newService.get(query);
             if (resp) {
@@ -144,4 +233,3 @@ class Handler {
 }
 
 export default Handler;
-

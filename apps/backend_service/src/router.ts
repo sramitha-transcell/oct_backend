@@ -13,9 +13,11 @@ import barrierIntegrityRouter from './controllers/efficacy_assessment/barrier_in
 import efficacyAssessmentRouter from './controllers/efficacy_assessment/router';
 import dashboardRouter from './controllers/dashboard/router';
 import fileUploadRouter from './controllers/file_upload/router';
+import userRouter from './controllers/user/router';
 
 const router = express.Router();
 
+router.use('/user', userRouter);
 router.use('/project', projectCodeRouter);
 router.use('/dashboard', dashboardRouter);
 router.use('/file-upload', fileUploadRouter);

@@ -1,44 +1,42 @@
 import { z } from 'zod';
 import { apiResponse } from "@oct-backend/shared-utils";
 
-const FormulasSchema = z.object({
-    mean: z.string().optional(),
-    sd: z.string().optional(),
-    percent_integrity: z.string().optional(),
-    percent_barrier_restoration: z.string().optional(),
+const BlankResistanceSchema = z.object({
+    values: z.array(z.number()).optional(),
+    mean: z.number().optional(),
 }).passthrough();
 
-const BarrierResultSchema = z.object({
-    component_name: z.string().optional(),
-    group: z.string().optional(),
-    teer: z.array(z.number()).optional(),
+const BarrierResultItemSchema = z.object({
+    sample_name: z.string().optional(),
+    avg: z.number().optional(),
+    std: z.number().optional(),
+    sem: z.number().optional(),
     n: z.number().optional(),
-    mean: z.number().optional(),
-    sd: z.number().optional(),
-    percent_integrity: z.union([z.number(), z.null()]).optional(),
-    percent_barrier_restoration: z.union([z.number(), z.null()]).optional(),
 }).passthrough();
 
 const BarrierIntegritySchema = z.object({
+    id: z.union([z.number(), z.string()]).optional(),
     project_id: z.union([z.number(), z.string()]).optional(),
     category: z.string().optional().default("efficacy_assessment"),
-    assay_type: z.string().optional(),
-    formulas: FormulasSchema.optional(),
-    healthy_mean_teer: z.union([z.number(), z.null()]).optional(),
-    disease_mean_teer: z.union([z.number(), z.null()]).optional(),
-    results: z.array(BarrierResultSchema).optional(),
-    warnings: z.array(z.any()).optional(),
-    graphs: z.object({}).passthrough().optional(),
-    data: z.any().optional(),
-    meta: z.any().optional(),
-    message: z.string().optional(),
-    success: z.boolean().optional(),
+    calculation_method: z.string().optional(),
+    membrane_area: z.number().optional(),
+    blank_resistance: BlankResistanceSchema.optional(),
+    groups: z.array(z.string()).optional(),
+    raw_resistance: z.record(z.string(), z.any()).optional(),
+    sample_minus_blank: z.record(z.string(), z.any()).optional(),
+    teer_values: z.record(z.string(), z.any()).optional(),
+    results: z.array(BarrierResultItemSchema).optional(),
+    graphs: z.record(z.string(), z.any()).optional(),
     status: z.string().optional(),
     is_active: z.boolean().optional(),
 }).passthrough();
 
 export default function validateBarrierIntegrity(req: any, res: any, next: any) {
-    const result: any = BarrierIntegritySchema.safeParse(req.body);
+    let payloadToValidate = (req.body?.data && typeof req.body.data === 'object' && !Array.isArray(req.body.data) && !req.body.calculation_method && !req.body.blank_resistance)
+        ? { ...req.body.data, ...req.body }
+        : req.body;
+
+    const result: any = BarrierIntegritySchema.safeParse(payloadToValidate);
     if (!result.success) {
         const issues = result?.error?.issues || [];
         return res.status(500).json(apiResponse.FAILURE_RESP({}, issues, "Validation Failed"));

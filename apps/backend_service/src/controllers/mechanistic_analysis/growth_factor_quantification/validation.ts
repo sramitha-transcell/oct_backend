@@ -1,61 +1,46 @@
 import { z } from 'zod';
 import { apiResponse } from "@oct-backend/shared-utils";
 
-const LaneResultSchema = z.object({
-    lane_no: z.number().optional(),
-    lane: z.string().optional(),
-    lane_category: z.string().optional(),
-    lane_group: z.string().optional(),
-    sample_label: z.string().optional(),
-    estimated_center_percentage: z.string().optional(),
-    status: z.string().optional(),
-    target_intensity: z.number().optional(),
-    beta_actin_intensity: z.number().optional(),
-    common_beta_actin_reference: z.number().optional(),
-    normalized_expression: z.number().optional(),
-    fold_change_vs_reference: z.number().optional(),
-    rank: z.number().optional(),
-    target_background: z.number().optional(),
-    target_saturated_fraction: z.number().optional(),
-    actin_saturated_fraction: z.number().optional(),
-});
-
-const ImageResultSchema = z.object({
-    pair_number: z.number().optional(),
-    category: z.string().optional(),
-    target_image: z.object({
-        filename: z.string().optional(),
-        original_image_base64: z.string().optional(),
-        processed_image_base64: z.string().optional(),
-    }).optional(),
-    actin_image: z.object({
-        filename: z.string().optional(),
-        original_image_base64: z.string().optional(),
-        processed_image_base64: z.string().optional(),
-    }).optional(),
-    results: z.array(LaneResultSchema).optional(),
-    graphs: z.object({
-        target_intensity_graph_base64: z.string().optional(),
-        normalized_expression_graph_base64: z.string().optional(),
-        fold_change_graph_base64: z.string().optional(),
-    }).passthrough().optional(),
+const ReplicatesSchema = z.object({
+    target_images: z.number().optional(),
+    loading_control_images: z.number().optional(),
+    error_bars: z.any().nullable().optional(),
 }).passthrough();
 
 const GrowthFactorQuantificationSchema = z.object({
+    id: z.union([z.number(), z.string()]).optional(),
     project_id: z.union([z.number(), z.string()]).optional(),
-    category: z.string().min(1, "Category is required"),
-    message: z.string().optional(),
-    success: z.boolean().optional(),
-    number_of_image_pairs: z.number().optional(),
-    no_of_layers: z.number().optional(),
-    lane_order: z.string().optional(),
-    image_results: z.array(ImageResultSchema).optional(),
+    category: z.string().optional(),
+    target_name: z.string().optional(),
+    calculation_method: z.string().optional(),
+    number_of_lanes: z.union([z.number(), z.string()]).optional(),
+    lane_names: z.array(z.string()).optional(),
+    selected_lanes: z.array(z.union([z.number(), z.string()])).optional(),
+    replicates: ReplicatesSchema.optional(),
+    intensity_unit: z.string().optional(),
+    results: z.any().optional(),
+    images: z.any().optional(),
+    input_images: z.any().optional(),
+    lane_detection_note: z.string().optional(),
+    warnings: z.array(z.any()).optional(),
     status: z.string().optional(),
     is_active: z.boolean().optional(),
 }).passthrough();
 
 export default function validateGrowthFactorQuantification(req: any, res: any, next: any) {
-    const result: any = GrowthFactorQuantificationSchema.safeParse(req.body);
+    let payloadToValidate = (req.body?.data && typeof req.body.data === 'object' && !Array.isArray(req.body.data) && !req.body.target_name && !req.body.category)
+        ? { ...req.body.data, ...req.body }
+        : req.body;
+
+    if (!payloadToValidate || typeof payloadToValidate !== 'object') {
+        payloadToValidate = {};
+    }
+
+    if (!payloadToValidate.category && payloadToValidate.target_name) {
+        payloadToValidate.category = payloadToValidate.target_name;
+    }
+
+    const result: any = GrowthFactorQuantificationSchema.safeParse(payloadToValidate);
     if (!result.success) {
         const issues = result?.error?.issues || [];
         return res.status(500).json(apiResponse.FAILURE_RESP({}, issues, "Validation Failed"));

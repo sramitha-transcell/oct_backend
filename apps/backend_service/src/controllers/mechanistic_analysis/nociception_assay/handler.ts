@@ -19,7 +19,7 @@ function normalizePayload(body: any, query?: any) {
     }
 
     // Query fallback for project_id
-    if (!body.project_id && query?.project_id) {
+    if ((body.project_id === undefined || body.project_id === null || body.project_id === '') && query?.project_id) {
         body.project_id = query.project_id;
     }
 
@@ -31,33 +31,14 @@ function normalizePayload(body: any, query?: any) {
         body.id = Number(body.id);
     }
 
-    // Sync control_group <-> calibrator
-    if (body.control_group && !body.calibrator) {
-        body.calibrator = body.control_group;
-    } else if (body.calibrator && !body.control_group) {
-        body.control_group = body.calibrator;
+    if (!body.category) {
+        body.category = 'mechanistic_analysis';
     }
-
-    // Sync genes <-> markers
-    if (body.genes && !body.markers) {
-        body.markers = body.genes;
-    } else if (body.markers && !body.genes) {
-        body.genes = body.markers;
+    if (body.status === undefined) {
+        body.status = 'completed';
     }
-
-    // Sync final_result <-> results
-    if (body.final_result && !body.results) {
-        body.results = body.final_result;
-    } else if (body.results && !body.final_result) {
-        body.final_result = body.results;
-    }
-
-    // Sync graph <-> graphs <-> images
-    const activeGraph = body.graph || body.graphs || body.images;
-    if (activeGraph) {
-        if (!body.graph) body.graph = activeGraph;
-        if (!body.graphs) body.graphs = activeGraph;
-        if (!body.images) body.images = activeGraph;
+    if (body.is_active === undefined) {
+        body.is_active = true;
     }
 
     return body;
@@ -78,7 +59,9 @@ class Handler {
             }
             body = normalizePayload(body, query);
             body.is_active = true;
-            body.created_by_id = decoded?.ID;
+            if (decoded?.ID) {
+                body.created_by_id = decoded?.ID;
+            }
             body.createdAt = new Date();
             let resp = await newService.create(body);
 
@@ -90,9 +73,20 @@ class Handler {
 
     async upsert(req: any, res: any, next: any) {
         try {
-            let { body, query: reqQuery } = req;
+            let { body, headers, query: reqQuery } = req;
+            let decoded: any = {};
+            if (headers?.authorization) {
+                try {
+                    decoded = await jsonWebToken.verify((headers.authorization).split(" ")[1]);
+                } catch {
+                    // ignore
+                }
+            }
             body = normalizePayload(body, reqQuery);
             body.updatedAt = new Date();
+            if (decoded?.ID) {
+                body.updated_by_id = decoded?.ID;
+            }
 
             const conditions: any[] = [];
             if (body?.id !== undefined && !isNaN(Number(body.id))) {
@@ -170,23 +164,21 @@ class Handler {
 
     async get(req: any, res: any, next: any) {
         try {
-            let { params, query } = req;
+            let { params } = req;
             let idParam = params?.id;
-            let findQuery: any = {};
+            let query: any = {};
             if (idParam !== undefined && !isNaN(Number(idParam))) {
-                findQuery = {
+                query = {
                     $or: [
                         { id: Number(idParam) },
                         { project_id: Number(idParam) }
                     ]
                 };
-            } else if (idParam) {
-                findQuery = { id: idParam };
-            } else if (query?.project_id && !isNaN(Number(query.project_id))) {
-                findQuery = { project_id: Number(query.project_id) };
+            } else {
+                query = { id: idParam };
             }
-            
-            let resp = await newService.get(findQuery);
+
+            let resp = await newService.get(query);
             if (resp) {
                 return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "NociceptionAssay Retrieved Successfully"));
             } else {
@@ -210,33 +202,21 @@ class Handler {
                 filterQuery.is_active = query?.is_active === 'true' || query?.is_active === true;
             }
 
-            if (!(typeof query?.project_id === 'undefined')) {
-                const numericProjectId = Number(query.project_id);
-                filterQuery.project_id = !isNaN(numericProjectId) ? numericProjectId : query.project_id;
+            if (!(typeof query?.category === 'undefined')) {
+                filterQuery.category = query?.category;
             }
 
-            if (!(typeof query?.assay_name === 'undefined')) {
-                filterQuery.assay_name = { $regex: query?.assay_name, $options: 'i' };
+            if (!(typeof query?.project_id === 'undefined')) {
+                filterQuery.project_id = isNaN(Number(query?.project_id)) ? query?.project_id : Number(query?.project_id);
             }
 
             if (!(typeof query?.control_group === 'undefined')) {
-                filterQuery.$or = [
-                    { control_group: { $regex: query?.control_group, $options: 'i' } },
-                    { calibrator: { $regex: query?.control_group, $options: 'i' } }
-                ];
-            } else if (!(typeof query?.calibrator === 'undefined')) {
-                filterQuery.$or = [
-                    { control_group: { $regex: query?.calibrator, $options: 'i' } },
-                    { calibrator: { $regex: query?.calibrator, $options: 'i' } }
-                ];
+                filterQuery.control_group = query?.control_group;
             }
 
             if (!(typeof query?.status === 'undefined')) {
                 filterQuery.status = query?.status;
             }
-
-            if (and_conditions.length > 0)
-                filterQuery = { "$and": and_conditions };
 
             let sort = { "createdAt": -1 };
             let per_page = parseInt(query?.per_page) || -1;
@@ -244,6 +224,9 @@ class Handler {
             if ((!(typeof query?.page_no === 'undefined')) && parseInt(query?.page_no) !== 0) {
                 page_no = parseInt(query?.page_no);
             }
+
+            if (and_conditions.length > 0)
+                filterQuery = { "$and": and_conditions };
 
             let resp = await newService.list(filterQuery, per_page, page_no, sort);
 

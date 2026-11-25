@@ -3,7 +3,7 @@ import {
     createDocument,
     updateDocument,
     deleteDocument,
-    upsertDocument,
+    UpsertBarrierIntegrity,
     GetBarrierIntegrity,
     ListBarrierIntegrity
 } from '@oct-backend/shared-utils';
@@ -19,7 +19,7 @@ class BarrierIntegrityService {
     }
     async upsert(query: any, data: any) {
         try {
-            return await upsertDocument(BarrierIntegrity, query, data);
+            return await UpsertBarrierIntegrity(query, data);
         } catch (err) {
             console.log("Error ====>>>", err);
             throw err;
@@ -60,4 +60,3 @@ class BarrierIntegrityService {
 }
 
 export default BarrierIntegrityService;
-

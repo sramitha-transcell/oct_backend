@@ -7,17 +7,15 @@ const userSchemas = new mongoose.Schema(
         id: { type: Number, unique: true },
         first_name: { type: String, default: "" },
         last_name: { type: String, default: "" },
-        user_name: { type: String, unique: true, sparse: true, default: "" },
+        user_name: { type: String, unique: true, sparse: true },
         password: { type: String, default: "" },
         email: { type: String, default: "" },
         mobile_number: { type: String, default: "" },
         role:{type:Object,default:{}},
         profile_image: { type: String, default: "" },
-        scellcare_id: { type: Number },
-        pregen_id: { type: Number },
-        transvidan_id: { type: Number },
+    
         created_by_id: { type: Number },
-        is_active:{ type: Boolean}
+        is_active:{ type: Boolean, default: true }
     },
     { _id: true, timestamps: true }
 )
@@ -33,3 +31,4 @@ const userSchemas = new mongoose.Schema(
 const User = mongoose.model('users', userSchemas, "users")
 
 export { User };
+export default User;

@@ -1,3 +1,4 @@
+import './config/env';
 import express from 'express';
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -83,6 +84,10 @@ export async function init(app: any) {
     app.use(logger(customLogger));
 
     app.get('/', (req: any, res: any) => {
+      res.send({ message: 'Backend Application Working fine' });
+    });
+
+    app.get('/api', (req: any, res: any) => {
       res.send({ message: 'Backend Application Working fine' });
     });
 

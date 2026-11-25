@@ -1,13 +1,15 @@
 // @ts-nocheck
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = "secret";
+const getJwtSecret = () =>
+  process.env.JWT_SECRET ||
+  "yNVrBBM+oAOWOEcXPFjJuvXXpUq/4XR1KuSGX/i+slF+oE/geu2uW25PXjfWS9pwjmTry3WXn7q0DH7I+vNSjw==1111";
 
 class JsonWebToken {
   sign(token: { exp: string; payload: any }): Promise<string> {
     return new Promise((resolve, reject) => {
         const options = { expiresIn: token.exp };
-      jwt.sign(token.payload, JWT_SECRET, options, (err:any, encodedToken:any) => {
+      jwt.sign(token.payload, getJwtSecret(), options, (err:any, encodedToken:any) => {
         if (err) {
           reject(err);
         } else {
@@ -19,7 +21,7 @@ class JsonWebToken {
 
   verify(jwtToken: any): Promise<any> {
     return new Promise((resolve, reject) => {
-      jwt.verify(jwtToken, JWT_SECRET, (err: any, decoded: any) => {
+      jwt.verify(jwtToken, getJwtSecret(), (err: any, decoded: any) => {
         if (err) {
           resolve(false);
         } else {

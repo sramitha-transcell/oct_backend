@@ -4,11 +4,77 @@ import { apiResponse, JsonWebToken } from "@oct-backend/shared-utils";
 
 const jsonWebToken = new JsonWebToken();
 
+const normalizeAdventitiousAgentsPayload = (data: any, query?: any) => {
+    if (!data || typeof data !== 'object') {
+        data = {};
+    }
+
+    // If payload is wrapped under data, unwrap
+    if (data.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
+        data = {
+            ...data.data,
+            ...data
+        };
+        delete data.data;
+    }
+
+    // Query fallbacks
+    if ((data.project_id === undefined || data.project_id === null || data.project_id === '') && query?.project_id) {
+        data.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
+    }
+    if (data.project_id !== undefined && data.project_id !== null && !isNaN(Number(data.project_id))) {
+        data.project_id = Number(data.project_id);
+    }
+    if (!data.category && query?.category) {
+        data.category = query.category;
+    }
+    if (!data.category) {
+        data.category = 'safety_assessment';
+    }
+
+    if (!data.assay) {
+        data.assay = 'qPCR';
+    }
+
+    if (data.cutoff === undefined || data.cutoff === null) {
+        data.cutoff = 35;
+    }
+
+    if (!data.detected_targets || !Array.isArray(data.detected_targets)) {
+        data.detected_targets = [];
+    }
+
+    if (!data.invalid_targets || !Array.isArray(data.invalid_targets)) {
+        data.invalid_targets = [];
+    }
+
+    if (data.targets && Array.isArray(data.targets)) {
+        data.targets = data.targets.map((tgt: any) => ({
+            target: tgt.target,
+            sample_ct: Array.isArray(tgt.sample_ct) ? tgt.sample_ct : [],
+            positive_control_ct: Array.isArray(tgt.positive_control_ct) ? tgt.positive_control_ct : [],
+            negative_control_ct: Array.isArray(tgt.negative_control_ct) ? tgt.negative_control_ct : [],
+            internal_control_ct: tgt.internal_control_ct !== undefined ? tgt.internal_control_ct : null,
+            replicate_results: Array.isArray(tgt.replicate_results) ? tgt.replicate_results : [],
+            target_result: tgt.target_result || 'Not detected'
+        }));
+    } else {
+        data.targets = [];
+    }
+
+    if (!data.status) {
+        data.status = 'completed';
+    }
+
+    return data;
+};
+
 class Handler {
 
     async create(req: any, res: any, next: any) {
         try {
             let { body, headers, query } = req;
+            body = normalizeAdventitiousAgentsPayload(body, query);
             if (headers?.authorization) {
                 let token = headers.authorization.split(" ")[1];
                 if (token) {
@@ -21,7 +87,7 @@ class Handler {
                 }
             }
             if (!body?.project_id && query?.project_id) {
-                body.project_id = query.project_id;
+                body.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
             }
             if (!body?.category) {
                 body.category = "safety_assessment";
@@ -38,29 +104,30 @@ class Handler {
 
     async upsert(req: any, res: any, next: any) {
         try {
-            let { body } = req;
+            let { body, query } = req;
+            body = normalizeAdventitiousAgentsPayload(body, query);
             body.updatedAt = new Date();
-            let query: any = {};
+            let filterQuery: any = {};
             if (body?.id) {
-                query.id = body.id;
+                filterQuery.id = !isNaN(Number(body.id)) ? Number(body.id) : body.id;
             } else if (body?.category && body?.project_id) {
-                query = {
+                filterQuery = {
                     "$and": [
                         { "category": body?.category },
                         { "project_id": body?.project_id }
                     ]
                 };
             } else if (body?.project_id) {
-                query = {
+                filterQuery = {
                     "$and": [
                         { "category": body?.category || "safety_assessment" },
                         { "project_id": body?.project_id }
                     ]
                 };
             } else {
-                query = { "category": body?.category || "safety_assessment" };
+                filterQuery = { "category": body?.category || "safety_assessment" };
             }
-            let resp = await newService.upsert(query, body);
+            let resp = await newService.upsert(filterQuery, body);
 
             return res.status(200).json(apiResponse.SUCCESS_RESP(resp, 'AdventitiousAgents Upserted Successfully'));
         } catch (err) {
@@ -70,12 +137,16 @@ class Handler {
 
     async update(req: any, res: any, next: any) {
         try {
-            let { body, params } = req;
+            let { body, params, query } = req;
+            body = normalizeAdventitiousAgentsPayload(body, query);
             body.updatedAt = new Date();
-            let query = {
-                "id": params?.id
+            const targetId = params?.id !== undefined 
+                ? (!isNaN(Number(params.id)) ? Number(params.id) : params.id)
+                : (body?.id !== undefined ? (!isNaN(Number(body.id)) ? Number(body.id) : body.id) : undefined);
+            let filterQuery = {
+                "id": targetId
             };
-            let resp = await newService.update(query, body);
+            let resp = await newService.update(filterQuery, body);
 
             return res.status(200).json(apiResponse.SUCCESS_RESP(resp, 'AdventitiousAgents Updated Successfully'));
         } catch (err) {
@@ -87,7 +158,7 @@ class Handler {
         try {
             let { params } = req;
             let query = {
-                "id": params?.id
+                "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
             };
             let resp = await newService.delete(query);
             return res.status(200).json(apiResponse.SUCCESS_RESP(resp, 'AdventitiousAgents Deleted Successfully'));
@@ -100,7 +171,7 @@ class Handler {
         try {
             let { params } = req;
             let query = {
-                "id": params?.id
+                "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
             };
             
             let resp = await newService.get(query);
@@ -139,8 +210,16 @@ class Handler {
                 filterQuery.status = query?.status;
             }
 
+            if (!(typeof query?.assay === 'undefined')) {
+                filterQuery.assay = { $regex: query?.assay, $options: 'i' };
+            }
+
             if (!(typeof query?.assay_type === 'undefined')) {
-                filterQuery.assay_type = { $regex: query?.assay_type, $options: 'i' };
+                filterQuery.assay = { $regex: query?.assay_type, $options: 'i' };
+            }
+
+            if (!(typeof query?.sample_id === 'undefined')) {
+                filterQuery.sample_id = query?.sample_id;
             }
 
             let sort = { "createdAt": -1 };

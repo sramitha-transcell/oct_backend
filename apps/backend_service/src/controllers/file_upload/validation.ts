@@ -305,4 +305,58 @@ export function validateUpdateRecord(req: any, res: any, next: any) {
     return next();
 }
 
+/**
+ * Schema and validator for GCP File Upload (matches docs/klwer.txt format)
+ */
+export const GcpFileUploadSchema = z.object({
+    filetype: z.string().optional().default(''),
+    module: z.string().optional().default(''),
+    base64_data: z.string().min(1, 'base64_data is required'),
+    extension: z.string().optional().default(''),
+});
+
+export function validateGcpFileUpload(req: any, res: any, next: any) {
+    const rawData = {
+        filetype: req.body?.filetype ?? req.body?.file_type ?? '',
+        module: req.body?.module ?? '',
+        base64_data: req.body?.base64_data ?? req.body?.base64Data ?? req.body?.file_base64 ?? req.body?.fileBase64 ?? '',
+        extension: req.body?.extension ?? req.body?.ext ?? '',
+    };
+
+    if (!rawData.base64_data || typeof rawData.base64_data !== 'string' || rawData.base64_data.trim().length === 0) {
+        return res.status(400).json(
+            apiResponse.FAILURE_RESP({}, {
+                name: 'ValidationError',
+                message: 'base64_data is required'
+            }, 'base64_data is required')
+        );
+    }
+
+    req.body.filetype = rawData.filetype;
+    req.body.module = rawData.module;
+    req.body.base64_data = rawData.base64_data;
+    req.body.extension = rawData.extension;
+    return next();
+}
+
+/**
+ * Validator for GCP File/Folder Delete
+ * Requires at least one of folder, folder_name, module, object_key, or file_url
+ */
+export function validateGcpFileDelete(req: any, res: any, next: any) {
+    const object_key = req.body?.object_key || req.body?.objectKey || req.query?.object_key || req.query?.objectKey || req.params?.key;
+    const file_url = req.body?.file_url || req.body?.fileUrl || req.body?.url || req.query?.file_url || req.query?.fileUrl || req.query?.url;
+    const folder = req.body?.folder || req.body?.folder_name || req.body?.folderName || req.body?.module || req.query?.folder || req.query?.folder_name || req.query?.module;
+
+    if (!object_key && !file_url && !folder) {
+        return res.status(400).json(
+            apiResponse.FAILURE_RESP({}, {
+                name: 'ValidationError',
+                message: 'folder, object_key, or file_url is required'
+            }, 'folder, object_key, or file_url is required')
+        );
+    }
+    return next();
+}
+
 export default validateUploadBase64;

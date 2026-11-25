@@ -3,7 +3,7 @@ import {
     createDocument,
     updateDocument,
     deleteDocument,
-    upsertDocument,
+    UpsertGrowthFactorQuantification,
     ListGrowthFactorQuantification,
     GetGrowthFactorQuantification
 } from '@oct-backend/shared-utils';
@@ -19,7 +19,7 @@ class GrowthFactorQuantificationService {
     }
     async upsert(query: any, data: any) {
         try {
-            return await upsertDocument(GrowthFactorQuantification, query, data);
+            return await UpsertGrowthFactorQuantification(query, data);
         } catch (err) {
             console.log("Error ====>>>", err);
             throw err;

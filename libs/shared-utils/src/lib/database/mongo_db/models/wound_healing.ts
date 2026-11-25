@@ -6,11 +6,13 @@ const imageItemSchema = new mongoose.Schema(
   {
     image_id: { type: String },
     sample_group: { type: String },
-    time_hours: { type: Number },
+    time_hours: { type: mongoose.Schema.Types.Mixed },
     filename: { type: String },
     mime_type: { type: String },
     encoding: { type: String },
     image_base64: { type: String },
+    image_urls: [{ type: String }],
+    image_url: { type: String },
     width: { type: Number },
     height: { type: Number },
     detected_format: { type: String }
@@ -25,11 +27,13 @@ const woundHealingSchema = new mongoose.Schema(
     category: { type: String, default: "efficacy_assessment" },
     analysis_type: { type: String, default: "microscopy_image_batch" },
     patient_id: { type: String },
+    calculation_method: { type: mongoose.Schema.Types.Mixed, default: {} },
     app_inputs: { type: mongoose.Schema.Types.Mixed, default: {} },
     image_count: { type: Number },
     images: [imageItemSchema],
     results: { type: mongoose.Schema.Types.Mixed, default: {} },
     graphs: { type: mongoose.Schema.Types.Mixed, default: [] },
+    detected_wound_images: { type: mongoose.Schema.Types.Mixed, default: {} },
     output_images: { type: mongoose.Schema.Types.Mixed, default: [] },
     data: { type: mongoose.Schema.Types.Mixed },
     meta: {

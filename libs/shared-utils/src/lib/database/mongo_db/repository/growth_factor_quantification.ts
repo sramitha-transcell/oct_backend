@@ -17,6 +17,18 @@ const buildGrowthFactorAggregationPipeline = (
     if (normalizedQuery.project_id !== undefined && !isNaN(Number(normalizedQuery.project_id))) {
         normalizedQuery.project_id = Number(normalizedQuery.project_id);
     }
+    if (Array.isArray(normalizedQuery.$or)) {
+        normalizedQuery.$or = normalizedQuery.$or.map((condition: any) => {
+            const cond = { ...condition };
+            if (cond.id !== undefined && !isNaN(Number(cond.id))) {
+                cond.id = Number(cond.id);
+            }
+            if (cond.project_id !== undefined && !isNaN(Number(cond.project_id))) {
+                cond.project_id = Number(cond.project_id);
+            }
+            return cond;
+        });
+    }
 
     const pipeline: mongoose.PipelineStage[] = [
         { $match: normalizedQuery },
@@ -40,12 +52,18 @@ const buildGrowthFactorAggregationPipeline = (
                 id: '$id',
                 project_id: '$project_id',
                 category: '$category',
-                message: '$message',
-                success: '$success',
-                number_of_image_pairs: '$number_of_image_pairs',
-                no_of_layers: '$no_of_layers',
-                lane_order: '$lane_order',
-                image_results: '$image_results',
+                target_name: { $ifNull: ['$target_name', '$category'] },
+                calculation_method: '$calculation_method',
+                number_of_lanes: '$number_of_lanes',
+                lane_names: '$lane_names',
+                selected_lanes: '$selected_lanes',
+                replicates: '$replicates',
+                intensity_unit: '$intensity_unit',
+                results: '$results',
+                images: '$images',
+                input_images: '$input_images',
+                lane_detection_note: '$lane_detection_note',
+                warnings: '$warnings',
                 status: '$status',
                 is_active: '$is_active',
                 created_by_id: '$created_by_id',
@@ -114,6 +132,18 @@ const ListGrowthFactorQuantification = async (query: any, per_page: number, page
     if (normalizedQuery.project_id !== undefined && !isNaN(Number(normalizedQuery.project_id))) {
         normalizedQuery.project_id = Number(normalizedQuery.project_id);
     }
+    if (Array.isArray(normalizedQuery.$or)) {
+        normalizedQuery.$or = normalizedQuery.$or.map((condition: any) => {
+            const cond = { ...condition };
+            if (cond.id !== undefined && !isNaN(Number(cond.id))) {
+                cond.id = Number(cond.id);
+            }
+            if (cond.project_id !== undefined && !isNaN(Number(cond.project_id))) {
+                cond.project_id = Number(cond.project_id);
+            }
+            return cond;
+        });
+    }
 
     const total_record = await GrowthFactorQuantification.countDocuments(normalizedQuery);
 
@@ -177,7 +207,32 @@ const GetCountForGrowthFactorQuantification = async (query: any) => {
 };
 
 const UpsertGrowthFactorQuantification = async (query: any, data: any) => {
-    return await GrowthFactorQuantification.findOneAndUpdate(query, data, { upsert: true, new: true });
+    const normalizedQuery = { ...query };
+    if (normalizedQuery.id !== undefined && !isNaN(Number(normalizedQuery.id))) {
+        normalizedQuery.id = Number(normalizedQuery.id);
+    }
+    if (normalizedQuery.project_id !== undefined && !isNaN(Number(normalizedQuery.project_id))) {
+        normalizedQuery.project_id = Number(normalizedQuery.project_id);
+    }
+    if (Array.isArray(normalizedQuery.$or)) {
+        normalizedQuery.$or = normalizedQuery.$or.map((condition: any) => {
+            const cond = { ...condition };
+            if (cond.id !== undefined && !isNaN(Number(cond.id))) {
+                cond.id = Number(cond.id);
+            }
+            if (cond.project_id !== undefined && !isNaN(Number(cond.project_id))) {
+                cond.project_id = Number(cond.project_id);
+            }
+            return cond;
+        });
+    }
+
+    const existing = await GrowthFactorQuantification.findOne(normalizedQuery);
+    if (!existing && (data.id == null || data.id === undefined)) {
+        const latestDocument: any = await GrowthFactorQuantification.findOne({}, {}, { sort: { id: -1 } });
+        data.id = latestDocument ? latestDocument.id + 1 : 1;
+    }
+    return await GrowthFactorQuantification.findOneAndUpdate(normalizedQuery, { $set: data }, { upsert: true, new: true });
 };
 
 export {

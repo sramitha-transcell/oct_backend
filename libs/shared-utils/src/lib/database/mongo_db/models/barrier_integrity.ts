@@ -2,26 +2,21 @@
 import mongoose from "mongoose";
 import mongoosePaginate from "mongoose-paginate-v2";
 
-const formulasSchema = new mongoose.Schema(
+const blankResistanceSchema = new mongoose.Schema(
   {
-    mean: { type: String, default: "sum(TEER_i) / n" },
-    sd: { type: String, default: "sqrt(sum((TEER_i - mean)^2) / (n - 1))" },
-    percent_integrity: { type: String, default: "TEER_sample / TEER_healthy * 100" },
-    percent_barrier_restoration: { type: String, default: "(TEER_treatment - TEER_disease) / (TEER_healthy - TEER_disease) * 100" }
+    values: [{ type: Number }],
+    mean: { type: Number }
   },
   { _id: false }
 );
 
-const barrierResultSchema = new mongoose.Schema(
+const barrierResultItemSchema = new mongoose.Schema(
   {
-    component_name: { type: String },
-    group: { type: String },
-    teer: [{ type: Number }],
-    n: { type: Number },
-    mean: { type: Number },
-    sd: { type: Number },
-    percent_integrity: { type: Number, default: null },
-    percent_barrier_restoration: { type: Number, default: null }
+    sample_name: { type: String },
+    avg: { type: Number },
+    std: { type: Number },
+    sem: { type: Number },
+    n: { type: Number }
   },
   { _id: false }
 );
@@ -31,20 +26,15 @@ const barrierIntegritySchema = new mongoose.Schema(
     id: { type: Number, unique: true },
     project_id: { type: Number },
     category: { type: String, default: "efficacy_assessment" },
-    assay_type: { type: String, default: "Transepithelial Electrical Resistance (TEER)" },
-    formulas: { type: formulasSchema, default: () => ({}) },
-    healthy_mean_teer: { type: Number, default: null },
-    disease_mean_teer: { type: Number, default: null },
-    results: [barrierResultSchema],
-    warnings: [{ type: mongoose.Schema.Types.Mixed }],
+    calculation_method: { type: String, default: "TEER = (R_sample - R_blank) x membrane_area" },
+    membrane_area: { type: Number },
+    blank_resistance: blankResistanceSchema,
+    groups: [{ type: String }],
+    raw_resistance: { type: mongoose.Schema.Types.Mixed, default: {} },
+    sample_minus_blank: { type: mongoose.Schema.Types.Mixed, default: {} },
+    teer_values: { type: mongoose.Schema.Types.Mixed, default: {} },
+    results: [barrierResultItemSchema],
     graphs: { type: mongoose.Schema.Types.Mixed, default: {} },
-    data: { type: mongoose.Schema.Types.Mixed },
-    meta: {
-      status: { type: mongoose.Schema.Types.Mixed, default: true },
-      message: { type: String, default: "Barrier Integrity Analysis Completed Successfully" }
-    },
-    message: { type: String, default: "Barrier Integrity Analysis Completed Successfully" },
-    success: { type: Boolean, default: true },
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -71,4 +61,3 @@ const BarrierIntegrity = mongoose.model(
 
 export { BarrierIntegrity };
 export default BarrierIntegrity;
-

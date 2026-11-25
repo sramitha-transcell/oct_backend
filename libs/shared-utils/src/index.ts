@@ -47,3 +47,4 @@ export * from './lib/database/mongo_db/repository/induced_inflammation';
 export * from './lib/database/mongo_db/repository/mycoplasma_testing';
 export * from './lib/database/mongo_db/repository/barrier_integrity';
 export * from './lib/database/mongo_db/repository/file_upload';
+export * from './lib/database/mongo_db/repository/user';

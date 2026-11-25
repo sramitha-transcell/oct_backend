@@ -7,7 +7,9 @@ import {
     uploadFolderFiles,
     validateCreateRecord,
     validateBulkCreateRecords,
-    validateUpdateRecord
+    validateUpdateRecord,
+    validateGcpFileUpload,
+    validateGcpFileDelete
 } from './validation';
 
 const newHandler = new Handler();
@@ -39,5 +41,14 @@ router.post('/:id/update', validateUpdateRecord, newHandler.update);
 
 // 9. Delete file record
 router.delete('/:id/delete', newHandler.delete);
+
+// 10. Upload file to Google Cloud Storage (GCP)
+router.post('/gcp-upload', validateGcpFileUpload, newHandler.file_upload);
+
+// 11. Upload folder of images/files to Google Cloud Storage (GCP)
+router.post('/gcp-upload-folder', uploadFolderFiles, validateUploadFolder, newHandler.gcpUploadFolder);
+
+// 12. Delete file from Google Cloud Storage (GCP)
+router.post('/gcp-delete', validateGcpFileDelete, newHandler.deleteGcpFile);
 
 export default router;

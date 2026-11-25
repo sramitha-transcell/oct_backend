@@ -4,26 +4,59 @@ import { apiResponse, JsonWebToken } from "@oct-backend/shared-utils";
 
 const jsonWebToken = new JsonWebToken();
 
-const normalizeMycoplasmaPayload = (data: any) => {
-    if (data?.results && Array.isArray(data.results)) {
-        data.results = data.results.map((res: any) => {
-            if (res) {
-                if (res.negative_control_ct !== undefined && res.negative_control === undefined) {
-                    res.negative_control = res.negative_control_ct;
-                }
-                if (res.negative_control !== undefined && res.negative_control_ct === undefined) {
-                    if (typeof res.negative_control === 'number') {
-                        res.negative_control_ct = res.negative_control;
-                    } else if (typeof res.negative_control === 'string' && !isNaN(Number(res.negative_control))) {
-                        res.negative_control_ct = Number(res.negative_control);
-                    } else if (typeof res.negative_control === 'string' && res.negative_control_status === undefined) {
-                        res.negative_control_status = res.negative_control;
-                    }
-                }
-            }
-            return res;
-        });
+const normalizeMycoplasmaPayload = (data: any, query?: any) => {
+    if (!data || typeof data !== 'object') {
+        data = {};
     }
+
+    // If payload is wrapped under data, unwrap
+    if (data.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
+        data = {
+            ...data.data,
+            ...data
+        };
+        delete data.data;
+    }
+
+    // Fallbacks from query
+    if ((data.project_id === undefined || data.project_id === null || data.project_id === '') && query?.project_id) {
+        data.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
+    }
+    if (data.project_id !== undefined && data.project_id !== null && !isNaN(Number(data.project_id))) {
+        data.project_id = Number(data.project_id);
+    }
+    if (!data.category && query?.category) {
+        data.category = query.category;
+    }
+    if (!data.category) {
+        data.category = 'safety_assessment';
+    }
+
+    // Normalize replicates
+    if (data.replicates && Array.isArray(data.replicates)) {
+        data.replicates = data.replicates.map((rep: any) => ({
+            replicate: rep.replicate || rep.name,
+            target_ct: rep.target_ct !== undefined ? rep.target_ct : null,
+            positive_control_ct: rep.positive_control_ct !== undefined ? rep.positive_control_ct : null,
+            negative_control_ct: rep.negative_control_ct !== undefined ? rep.negative_control_ct : null,
+            result: rep.result || 'Not detected'
+        }));
+    } else {
+        data.replicates = [];
+    }
+
+    if (data.internal_control_ct === undefined) {
+        data.internal_control_ct = null;
+    }
+
+    if (!data.warnings || !Array.isArray(data.warnings)) {
+        data.warnings = [];
+    }
+
+    if (!data.status) {
+        data.status = 'completed';
+    }
+
     return data;
 };
 
@@ -32,7 +65,7 @@ class Handler {
     async create(req: any, res: any, next: any) {
         try {
             let { body, headers, query } = req;
-            body = normalizeMycoplasmaPayload(body);
+            body = normalizeMycoplasmaPayload(body, query);
             if (headers?.authorization) {
                 let token = headers.authorization.split(" ")[1];
                 if (token) {
@@ -62,30 +95,30 @@ class Handler {
 
     async upsert(req: any, res: any, next: any) {
         try {
-            let { body } = req;
-            body = normalizeMycoplasmaPayload(body);
+            let { body, query } = req;
+            body = normalizeMycoplasmaPayload(body, query);
             body.updatedAt = new Date();
-            let query: any = {};
+            let filterQuery: any = {};
             if (body?.id) {
-                query.id = body.id;
+                filterQuery.id = body.id;
             } else if (body?.category && body?.project_id) {
-                query = {
+                filterQuery = {
                     "$and": [
                         { "category": body?.category },
                         { "project_id": body?.project_id }
                     ]
                 };
             } else if (body?.project_id) {
-                query = {
+                filterQuery = {
                     "$and": [
                         { "category": body?.category || "safety_assessment" },
                         { "project_id": body?.project_id }
                     ]
                 };
             } else {
-                query = { "category": body?.category || "safety_assessment" };
+                filterQuery = { "category": body?.category || "safety_assessment" };
             }
-            let resp = await newService.upsert(query, body);
+            let resp = await newService.upsert(filterQuery, body);
 
             return res.status(200).json(apiResponse.SUCCESS_RESP(resp, 'MycoplasmaTesting Upserted Successfully'));
         } catch (err) {
@@ -95,13 +128,16 @@ class Handler {
 
     async update(req: any, res: any, next: any) {
         try {
-            let { body, params } = req;
-            body = normalizeMycoplasmaPayload(body);
+            let { body, params, query } = req;
+            body = normalizeMycoplasmaPayload(body, query);
             body.updatedAt = new Date();
-            let query = {
-                "id": params?.id
+            const targetId = params?.id !== undefined
+                ? (!isNaN(Number(params.id)) ? Number(params.id) : params.id)
+                : (body?.id !== undefined ? (!isNaN(Number(body.id)) ? Number(body.id) : body.id) : undefined);
+            let filterQuery = {
+                "id": targetId
             };
-            let resp = await newService.update(query, body);
+            let resp = await newService.update(filterQuery, body);
 
             return res.status(200).json(apiResponse.SUCCESS_RESP(resp, 'MycoplasmaTesting Updated Successfully'));
         } catch (err) {
@@ -113,7 +149,7 @@ class Handler {
         try {
             let { params } = req;
             let query = {
-                "id": params?.id
+                "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
             };
             let resp = await newService.delete(query);
             return res.status(200).json(apiResponse.SUCCESS_RESP(resp, 'MycoplasmaTesting Deleted Successfully'));
@@ -126,7 +162,7 @@ class Handler {
         try {
             let { params } = req;
             let query = {
-                "id": params?.id
+                "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
             };
             
             let resp = await newService.get(query);
@@ -165,8 +201,8 @@ class Handler {
                 filterQuery.status = query?.status;
             }
 
-            if (!(typeof query?.assay_type === 'undefined')) {
-                filterQuery.assay_type = { $regex: query?.assay_type, $options: 'i' };
+            if (!(typeof query?.sample_id === 'undefined')) {
+                filterQuery.sample_id = query?.sample_id;
             }
 
             let sort = { "createdAt": -1 };

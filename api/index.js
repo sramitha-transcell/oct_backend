@@ -1,12 +1,88 @@
+// apps/backend_service/src/config/env.ts
+import dotenv from "dotenv";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+var __filename = fileURLToPath(import.meta.url);
+var __dirname = path.dirname(__filename);
+var rootEnvPath = path.resolve(process.cwd(), ".env");
+var localEnvPath = path.resolve(__dirname, "../../.env");
+if (fs.existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath });
+} else if (fs.existsSync(localEnvPath)) {
+  dotenv.config({ path: localEnvPath });
+} else {
+  dotenv.config();
+}
+var currentServiceName = process.env.SERVICE_NAME || "backend_service";
+var backendServicePort = parseInt(
+  process.env.BACKEND_SERVICE_PORT || process.env.PORT || "3001",
+  10
+);
+function parseBucketCredentials() {
+  const raw = process.env.BUCKET_CREDENTIALS || process.env.GCP_CREDENTIALS || process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+  if (raw) {
+    try {
+      return typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch (e) {
+      console.error("Failed to parse BUCKET_CREDENTIALS from env:", e);
+    }
+  }
+  return void 0;
+}
+var GlobalEnv = {
+  SERVICE_NAME: currentServiceName,
+  PORT: backendServicePort,
+  // Common configurations (outside)
+  DB_CONNECTION_STRING: process.env.DB_CONNECTION_STRING || "mongodb+srv://oct_admin:transcell@oct.dmlydcw.mongodb.net/oct",
+  JWT_SECRET: process.env.JWT_SECRET || "yNVrBBM+oAOWOEcXPFjJuvXXpUq/4XR1KuSGX/i+slF+oE/geu2uW25PXjfWS9pwjmTry3WXn7q0DH7I+vNSjw==1111",
+  EXPIRY_TIME: process.env.EXPIRY_TIME || "3d",
+  SSO_ENCRYPTION_KEY: process.env.SSO_ENCRYPTION_KEY || "0123456789abcdxy0123456789abcdxy",
+  OTP_EXPIRY_MINUTES: parseInt(process.env.OTP_EXPIRY_MINUTES || "10", 10),
+  DEFAULT_OTP: process.env.DEFAULT_OTP || "888999",
+  B2_ENDPOINT: process.env.B2_ENDPOINT || "https://s3.us-east-005.backblazeb2.com",
+  B2_KEY_ID: process.env.B2_KEY_ID || process.env.B2_ACCESS_KEY_ID || "0055e2e57684ed60000000001",
+  B2_APPLICATION_KEY: process.env.B2_APPLICATION_KEY || process.env.B2_SECRET_ACCESS_KEY || "K005GRuQEdbOc6gpS1jD3BLZoCF8leQ",
+  B2_REGION: process.env.B2_REGION || "us-east-005",
+  B2_BUCKET: process.env.B2_BUCKET || "transcell",
+  ENV_API_URL: process.env.ENV_API_URL || "",
+  BUCKET_NAME: process.env.BUCKET_NAME || "transcell-mlr-bucket",
+  BUCKET_ACCESS_URL: process.env.BUCKET_ACCESS_URL || "https://storage.googleapis.com/transcell-mlr-bucket/",
+  BUCKET_CREDENTIALS: parseBucketCredentials(),
+  // Object for each microservice with its own port
+  SERVICES: {
+    backend_service: {
+      PORT: backendServicePort,
+      SERVICE_NAME: "backend_service"
+    }
+  }
+};
+function setEnv(env_data) {
+  const mergedServices = {
+    ...GlobalEnv.SERVICES,
+    ...env_data.SERVICES || {}
+  };
+  const serviceName = env_data.SERVICE_NAME || GlobalEnv.SERVICE_NAME || "backend_service";
+  const serviceConfig = mergedServices[serviceName];
+  const resolvedPort = serviceConfig?.PORT || env_data.PORT || GlobalEnv.PORT;
+  GlobalEnv = {
+    ...GlobalEnv,
+    ...env_data,
+    PORT: resolvedPort,
+    SERVICES: mergedServices
+  };
+}
+var env_default = GlobalEnv;
+
 // apps/backend_service/src/main.ts
-import express15 from "express";
+import express16 from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import logger from "morgan";
 import axios2 from "axios";
 
 // apps/backend_service/src/router.ts
-import express14 from "express";
+import express15 from "express";
 
 // apps/backend_service/src/controllers/project/router.ts
 import express from "express";
@@ -66,7 +142,7 @@ import {
   HeadObjectCommand
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import path from "node:path";
+import path2 from "node:path";
 import crypto from "node:crypto";
 var B2StorageService = class {
   client = null;
@@ -152,7 +228,7 @@ var B2StorageService = class {
       }
       cleanBase64 = cleanBase64.replace(/\s/g, "");
       const fileData = Buffer.from(cleanBase64, "base64");
-      const extension = path.extname(filename);
+      const extension = path2.extname(filename);
       const uniqueId = crypto.randomUUID();
       const cleanFolder = folder.replace(/^\/+|\/+$/g, "");
       const objectKey = cleanFolder ? `${cleanFolder}/${uniqueId}${extension}` : `${uniqueId}${extension}`;
@@ -199,7 +275,7 @@ var B2StorageService = class {
       if (!filename || typeof filename !== "string") {
         throw new Error("filename must be a valid string");
       }
-      const extension = path.extname(filename);
+      const extension = path2.extname(filename);
       const uniqueId = crypto.randomUUID();
       const cleanFolder = folder.replace(/^\/+|\/+$/g, "");
       const objectKey = cleanFolder ? `${cleanFolder}/${uniqueId}${extension}` : `${uniqueId}${extension}`;
@@ -297,7 +373,7 @@ var B2StorageService = class {
    */
   async getPresignedUploadUrl(options) {
     const { filename, mimeType, folder = "uploads", expiresIn = 3600, bucket } = options;
-    const extension = path.extname(filename);
+    const extension = path2.extname(filename);
     const uniqueId = crypto.randomUUID();
     const cleanFolder = folder.replace(/^\/+|\/+$/g, "");
     const objectKey = cleanFolder ? `${cleanFolder}/${uniqueId}${extension}` : `${uniqueId}${extension}`;
@@ -417,12 +493,12 @@ var apiResponse = new ApiResponseFormat();
 
 // libs/shared-utils/src/lib/middleware/jwt_token.ts
 import jwt from "jsonwebtoken";
-var JWT_SECRET = "secret";
+var getJwtSecret = () => process.env.JWT_SECRET || "yNVrBBM+oAOWOEcXPFjJuvXXpUq/4XR1KuSGX/i+slF+oE/geu2uW25PXjfWS9pwjmTry3WXn7q0DH7I+vNSjw==1111";
 var JsonWebToken = class {
   sign(token) {
     return new Promise((resolve, reject) => {
       const options = { expiresIn: token.exp };
-      jwt.sign(token.payload, JWT_SECRET, options, (err, encodedToken) => {
+      jwt.sign(token.payload, getJwtSecret(), options, (err, encodedToken) => {
         if (err) {
           reject(err);
         } else {
@@ -433,7 +509,7 @@ var JsonWebToken = class {
   }
   verify(jwtToken) {
     return new Promise((resolve, reject) => {
-      jwt.verify(jwtToken, JWT_SECRET, (err, decoded) => {
+      jwt.verify(jwtToken, getJwtSecret(), (err, decoded) => {
         if (err) {
           resolve(false);
         } else {
@@ -495,17 +571,14 @@ var userSchemas = new mongoose2.Schema(
     id: { type: Number, unique: true },
     first_name: { type: String, default: "" },
     last_name: { type: String, default: "" },
-    user_name: { type: String, unique: true, sparse: true, default: "" },
+    user_name: { type: String, unique: true, sparse: true },
     password: { type: String, default: "" },
     email: { type: String, default: "" },
     mobile_number: { type: String, default: "" },
     role: { type: Object, default: {} },
     profile_image: { type: String, default: "" },
-    scellcare_id: { type: Number },
-    pregen_id: { type: Number },
-    transvidan_id: { type: Number },
     created_by_id: { type: Number },
-    is_active: { type: Boolean }
+    is_active: { type: Boolean, default: true }
   },
   { _id: true, timestamps: true }
 );
@@ -550,63 +623,33 @@ var Project = mongoose3.model("project", projectSchema);
 // libs/shared-utils/src/lib/database/mongo_db/models/growth_factor_quantification.ts
 import mongoose4 from "mongoose";
 import mongoosePaginate2 from "mongoose-paginate-v2";
-var laneResultSchema = new mongoose4.Schema(
+var replicatesSchema = new mongoose4.Schema(
   {
-    lane_no: { type: Number },
-    lane: { type: String },
-    lane_category: { type: String },
-    lane_group: { type: String },
-    sample_label: { type: String },
-    estimated_center_percentage: { type: String },
-    status: { type: String, default: "active" },
-    target_intensity: { type: Number },
-    beta_actin_intensity: { type: Number },
-    common_beta_actin_reference: { type: Number },
-    normalized_expression: { type: Number },
-    fold_change_vs_reference: { type: Number },
-    rank: { type: Number },
-    target_background: { type: Number },
-    target_saturated_fraction: { type: Number },
-    actin_saturated_fraction: { type: Number }
+    target_images: { type: Number, default: 1 },
+    loading_control_images: { type: Number, default: 1 },
+    error_bars: { type: mongoose4.Schema.Types.Mixed, default: null }
   },
-  { _id: false }
-);
-var imageResultSchema = new mongoose4.Schema(
-  {
-    pair_number: { type: Number },
-    category: { type: String },
-    target_image: {
-      filename: { type: String },
-      original_image_base64: { type: String },
-      processed_image_base64: { type: String }
-    },
-    actin_image: {
-      filename: { type: String },
-      original_image_base64: { type: String },
-      processed_image_base64: { type: String }
-    },
-    results: [laneResultSchema],
-    graphs: {
-      target_intensity_graph_base64: { type: String },
-      normalized_expression_graph_base64: { type: String },
-      fold_change_graph_base64: { type: String }
-    }
-  },
-  { _id: false }
+  { _id: false, strict: false }
 );
 var growthFactorQuantificationSchema = new mongoose4.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
-    category: { type: String, required: true },
-    message: { type: String, default: "Analysis completed." },
-    success: { type: Boolean, default: true },
-    number_of_image_pairs: { type: Number, default: 1 },
-    no_of_layers: { type: Number, default: 4 },
-    lane_order: { type: String, default: "Custom" },
-    image_results: [imageResultSchema],
-    is_active: { type: Boolean, default: true },
+    category: { type: String, default: "VEGF" },
+    calculation_method: { type: String },
+    target_name: { type: String, default: "VEGF" },
+    number_of_lanes: { type: Number },
+    lane_names: [{ type: String }],
+    selected_lanes: [{ type: mongoose4.Schema.Types.Mixed }],
+    replicates: replicatesSchema,
+    intensity_unit: { type: String },
+    results: { type: mongoose4.Schema.Types.Mixed, default: {} },
+    images: { type: mongoose4.Schema.Types.Mixed, default: {} },
+    input_images: { type: mongoose4.Schema.Types.Mixed, default: {} },
+    lane_detection_note: { type: String },
+    warnings: [{ type: mongoose4.Schema.Types.Mixed }],
     status: { type: String, default: "completed" },
+    is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
     updated_by_id: { type: Number }
   },
@@ -618,7 +661,7 @@ growthFactorQuantificationSchema.pre("save", async function() {
     this.id = latestDocument ? latestDocument.id + 1 : 1;
   }
 });
-growthFactorQuantificationSchema.index({ id: 1, createdAt: -1, category: 1 });
+growthFactorQuantificationSchema.index({ id: 1, createdAt: -1, category: 1, project_id: 1 });
 growthFactorQuantificationSchema.plugin(mongoosePaginate2);
 var GrowthFactorQuantification = mongoose4.model(
   "growth_factor_quantification",
@@ -629,78 +672,27 @@ var GrowthFactorQuantification = mongoose4.model(
 // libs/shared-utils/src/lib/database/mongo_db/models/nociception_assay.ts
 import mongoose5 from "mongoose";
 import mongoosePaginate3 from "mongoose-paginate-v2";
-var qpcrMarkerCtDataSchema = new mongoose5.Schema(
-  {
-    target_ct: [{ type: Number }],
-    beta_actin_ct: [{ type: Number }]
-  },
-  { _id: false }
-);
-var qpcrSampleSchema = new mongoose5.Schema(
-  {
-    sample_name: { type: String },
-    markers: { type: mongoose5.Schema.Types.Mixed }
-  },
-  { _id: false }
-);
-var qpcrResultItemSchema = new mongoose5.Schema(
-  {
-    sample_name: { type: String },
-    target_ct_average: { type: Number },
-    target_ct_sd: { type: Number },
-    beta_actin_ct_average: { type: Number },
-    beta_actin_ct_sd: { type: Number },
-    delta_ct: { type: Number },
-    delta_ct_sd: { type: Number },
-    delta_delta_ct: { type: Number },
-    fold_change: { type: Number }
-  },
-  { _id: false }
-);
-var qpcrGraphItemSchema = new mongoose5.Schema(
-  {
-    mime_type: { type: String, default: "image/png" },
-    encoding: { type: String, default: "base64" },
-    image_base64: { type: String }
-  },
-  { _id: false }
-);
 var nociceptionAssaySchema = new mongoose5.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
-    assay_name: { type: String, default: "Nociception Assay" },
     category: { type: String, default: "mechanistic_analysis" },
     calculation_method: { type: String, default: "2^(-\u0394\u0394Ct)" },
-    control_group: { type: String, default: "Vehicle control" },
-    calibrator: { type: String, default: "Vehicle control" },
-    groups: [{ type: String }],
-    genes: [{ type: String }],
-    markers: [{ type: String }],
-    biological_replicates: [{ type: String }],
+    control_group: { type: String },
+    reference_gene: { type: String },
+    batches: [{ type: String }],
+    skipped_sheets: [{ type: String }],
     formulas: { type: mongoose5.Schema.Types.Mixed, default: {} },
-    cq_values: { type: mongoose5.Schema.Types.Mixed, default: {} },
-    loading_control: [{ type: mongoose5.Schema.Types.Mixed }],
-    dct_ddct_fold_change: [{ type: mongoose5.Schema.Types.Mixed }],
-    biological_replicate_averages: [{ type: mongoose5.Schema.Types.Mixed }],
-    final_result: [{ type: mongoose5.Schema.Types.Mixed }],
-    results: { type: mongoose5.Schema.Types.Mixed, default: {} },
+    results: [{ type: mongoose5.Schema.Types.Mixed }],
     graph: { type: mongoose5.Schema.Types.Mixed, default: {} },
-    graphs: { type: mongoose5.Schema.Types.Mixed, default: {} },
-    images: { type: mongoose5.Schema.Types.Mixed, default: {} },
-    samples: [mongoose5.Schema.Types.Mixed],
-    data: { type: mongoose5.Schema.Types.Mixed },
-    meta: {
-      status: { type: mongoose5.Schema.Types.Mixed, default: true },
-      message: { type: String, default: "qPCR Analysis Completed Successfully" }
-    },
-    message: { type: String, default: "qPCR Analysis Completed Successfully" },
+    notes: [{ type: String }],
+    file: { type: mongoose5.Schema.Types.Mixed, default: {} },
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
     updated_by_id: { type: Number }
   },
-  { timestamps: true, strict: false }
+  { timestamps: true }
 );
 nociceptionAssaySchema.pre("save", async function() {
   if (this.isNew && this.id == null) {
@@ -708,7 +700,7 @@ nociceptionAssaySchema.pre("save", async function() {
     this.id = latestDocument ? latestDocument.id + 1 : 1;
   }
 });
-nociceptionAssaySchema.index({ id: 1, createdAt: -1, project_id: 1 });
+nociceptionAssaySchema.index({ id: 1, createdAt: -1, project_id: 1, category: 1 });
 nociceptionAssaySchema.plugin(mongoosePaginate3);
 var NociceptionAssay = mongoose5.model(
   "nociception_assay",
@@ -719,128 +711,32 @@ var NociceptionAssay = mongoose5.model(
 // libs/shared-utils/src/lib/database/mongo_db/models/adventitious_agents.ts
 import mongoose6 from "mongoose";
 import mongoosePaginate4 from "mongoose-paginate-v2";
-var sampleDetailsSchema = new mongoose6.Schema(
+var targetItemSchema = new mongoose6.Schema(
   {
-    sample_id: { type: String },
-    sample_type: { type: String },
-    collection_point: { type: String },
-    extraction_method: { type: String },
-    internal_control_type: { type: String },
-    internal_control_name: { type: String },
-    extraction_control_status: { type: String }
+    target: { type: String },
+    sample_ct: [{ type: mongoose6.Schema.Types.Mixed }],
+    positive_control_ct: [{ type: mongoose6.Schema.Types.Mixed }],
+    negative_control_ct: [{ type: mongoose6.Schema.Types.Mixed }],
+    internal_control_ct: { type: mongoose6.Schema.Types.Mixed, default: null },
+    replicate_results: [{ type: String }],
+    target_result: { type: String }
   },
-  { _id: false }
-);
-var internalControlRangeSchema = new mongoose6.Schema(
-  {
-    min_ct: { type: Number },
-    max_ct: { type: Number }
-  },
-  { _id: false }
-);
-var assayConfigurationSchema = new mongoose6.Schema(
-  {
-    viral_agent: { type: String },
-    assay: { type: String },
-    positive_control_id: { type: String },
-    cutoff: { type: Number },
-    borderline_interval: { type: Number },
-    lod: { type: mongoose6.Schema.Types.Mixed },
-    max_accepted_ct: { type: Number },
-    internal_control_range: internalControlRangeSchema,
-    suggested_internal_control: { type: String }
-  },
-  { _id: false }
-);
-var viralInputSchema = new mongoose6.Schema(
-  {
-    viral_agent: { type: String },
-    sample_ct: { type: Number },
-    positive_control_ct: { type: Number },
-    negative_control_ct: { type: Number },
-    internal_control_ct: { type: Number }
-  },
-  { _id: false }
-);
-var sampleSchema = new mongoose6.Schema(
-  {
-    sample_id: { type: String },
-    sample_type: { type: String },
-    collection_point: { type: String },
-    extraction_method: { type: String },
-    viral_inputs: [viralInputSchema]
-  },
-  { _id: false }
-);
-var borderlineRangeSchema = new mongoose6.Schema(
-  {
-    lower_inclusive: { type: Number },
-    upper_exclusive: { type: Number }
-  },
-  { _id: false }
-);
-var resultSchema = new mongoose6.Schema(
-  {
-    viral_agent: { type: String },
-    assay: { type: String },
-    positive_control_id: { type: String },
-    sample_ct: { type: Number },
-    sample_ct_status: { type: String },
-    positive_control_ct: { type: Number },
-    positive_control_status: { type: String },
-    negative_control_ct: { type: Number },
-    negative_control_status: { type: String },
-    internal_control_ct: { type: Number },
-    internal_control_status: { type: String },
-    delta_ct_sample_minus_positive: { type: Number },
-    cutoff: { type: Number },
-    borderline_interval: { type: Number },
-    borderline_range: borderlineRangeSchema,
-    lod: { type: mongoose6.Schema.Types.Mixed },
-    max_accepted_ct: { type: Number },
-    internal_control_range: internalControlRangeSchema,
-    run_validity: { type: String },
-    internal_control_qc: { type: String },
-    qc_status: { type: String },
-    screening_result: { type: String },
-    interpretation: { type: String },
-    notes: [{ type: mongoose6.Schema.Types.Mixed }]
-  },
-  { _id: false }
-);
-var summarySchema = new mongoose6.Schema(
-  {
-    total_targets: { type: Number },
-    not_detected: { type: Number },
-    detected: { type: Number },
-    inconclusive: { type: Number },
-    invalid: { type: Number },
-    overall_viral_screening_status: { type: String },
-    assay_controls: { type: String },
-    pcr_inhibition: { type: String },
-    overall_safety_assessment: { type: String }
-  },
-  { _id: false }
+  { _id: false, strict: false }
 );
 var adventitiousAgentsSchema = new mongoose6.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
     category: { type: String, default: "safety_assessment" },
-    assay_type: { type: String, default: "qPCR / RT-qPCR" },
-    calculation_method: { type: String, default: "Ct cutoff-based screening" },
-    sample_details: sampleDetailsSchema,
-    assay_configuration: [assayConfigurationSchema],
-    samples: [sampleSchema],
-    results: [resultSchema],
-    summary: summarySchema,
-    graphs: { type: mongoose6.Schema.Types.Mixed, default: {} },
-    meta: {
-      status: { type: mongoose6.Schema.Types.Mixed, default: true },
-      message: { type: String, default: "Adventitious Agents Analysis Completed Successfully" }
-    },
-    message: { type: String, default: "Adventitious Agents Analysis Completed Successfully" },
-    success: { type: Boolean, default: true },
+    sample_id: { type: String },
+    sample_type: { type: String },
+    extraction_method: { type: String },
+    assay: { type: String, default: "qPCR" },
+    cutoff: { type: mongoose6.Schema.Types.Mixed, default: 35 },
+    result: { type: String },
+    detected_targets: [{ type: mongoose6.Schema.Types.Mixed }],
+    invalid_targets: [{ type: mongoose6.Schema.Types.Mixed }],
+    targets: [targetItemSchema],
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -869,11 +765,13 @@ var imageItemSchema = new mongoose7.Schema(
   {
     image_id: { type: String },
     sample_group: { type: String },
-    time_hours: { type: Number },
+    time_hours: { type: mongoose7.Schema.Types.Mixed },
     filename: { type: String },
     mime_type: { type: String },
     encoding: { type: String },
     image_base64: { type: String },
+    image_urls: [{ type: String }],
+    image_url: { type: String },
     width: { type: Number },
     height: { type: Number },
     detected_format: { type: String }
@@ -887,11 +785,13 @@ var woundHealingSchema = new mongoose7.Schema(
     category: { type: String, default: "efficacy_assessment" },
     analysis_type: { type: String, default: "microscopy_image_batch" },
     patient_id: { type: String },
+    calculation_method: { type: mongoose7.Schema.Types.Mixed, default: {} },
     app_inputs: { type: mongoose7.Schema.Types.Mixed, default: {} },
     image_count: { type: Number },
     images: [imageItemSchema],
     results: { type: mongoose7.Schema.Types.Mixed, default: {} },
     graphs: { type: mongoose7.Schema.Types.Mixed, default: [] },
+    detected_wound_images: { type: mongoose7.Schema.Types.Mixed, default: {} },
     output_images: { type: mongoose7.Schema.Types.Mixed, default: [] },
     data: { type: mongoose7.Schema.Types.Mixed },
     meta: {
@@ -984,77 +884,27 @@ var InducedInflammation = mongoose8.model(
 // libs/shared-utils/src/lib/database/mongo_db/models/mycoplasma_testing.ts
 import mongoose9 from "mongoose";
 import mongoosePaginate7 from "mongoose-paginate-v2";
-var assayRulesSchema = new mongoose9.Schema(
+var replicateItemSchema = new mongoose9.Schema(
   {
-    cutoff: { type: Number, default: null },
-    borderline: { type: Number, default: null },
-    borderline_lower_limit: { type: Number, default: null },
-    max_ct: { type: Number },
-    internal_control_min: { type: Number },
-    internal_control_max: { type: Number },
-    positive_control_requirement: { type: String },
-    negative_control_requirement: { type: String },
-    extraction_blank_requirement: { type: String }
+    replicate: { type: String },
+    target_ct: { type: mongoose9.Schema.Types.Mixed },
+    positive_control_ct: { type: mongoose9.Schema.Types.Mixed },
+    negative_control_ct: { type: mongoose9.Schema.Types.Mixed },
+    result: { type: String }
   },
-  { _id: false }
-);
-var mycoplasmaSampleSchema = new mongoose9.Schema(
-  {
-    sample_id: { type: String },
-    target_ct: { type: Number },
-    internal_control_ct: { type: Number },
-    positive_control_ct: { type: Number },
-    negative_control_ct: { type: Number }
-  },
-  { _id: false }
-);
-var borderlineRangeSchema2 = new mongoose9.Schema(
-  {
-    lower_inclusive: { type: Number, default: null },
-    upper_exclusive: { type: Number, default: null }
-  },
-  { _id: false }
-);
-var mycoplasmaResultSchema = new mongoose9.Schema(
-  {
-    sample_id: { type: String },
-    target_ct: { type: Number },
-    target_ct_status: { type: String },
-    internal_control_ct: { type: Number },
-    internal_control_status: { type: String },
-    positive_control_ct: { type: Number },
-    positive_control_status: { type: String },
-    negative_control_ct: { type: Number },
-    negative_control_status: { type: String },
-    negative_control: { type: mongoose9.Schema.Types.Mixed },
-    extraction_blank: { type: String },
-    delta_ct_target_minus_positive_control: { type: Number, default: null },
-    delta_ct_target_minus_negative_control: { type: Number, default: null },
-    cutoff: { type: Number, default: null },
-    borderline_range: borderlineRangeSchema2,
-    screening_result: { type: String },
-    interpretation: { type: String },
-    qc_status: { type: String }
-  },
-  { _id: false }
+  { _id: false, strict: false }
 );
 var mycoplasmaTestingSchema = new mongoose9.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
     category: { type: String, default: "safety_assessment" },
-    assay_type: { type: String, default: "Mycoplasma_qPCR" },
-    calculation_method: { type: String, default: "Target Ct vs negative control Ct" },
-    assay_rules: assayRulesSchema,
-    samples: [mycoplasmaSampleSchema],
-    results: [mycoplasmaResultSchema],
-    graphs: { type: mongoose9.Schema.Types.Mixed, default: {} },
-    meta: {
-      status: { type: mongoose9.Schema.Types.Mixed, default: true },
-      message: { type: String, default: "Mycoplasma Testing Completed Successfully" }
-    },
-    message: { type: String, default: "Mycoplasma Testing Completed Successfully" },
-    success: { type: Boolean, default: true },
+    sample_id: { type: String },
+    result: { type: String },
+    replicates: [replicateItemSchema],
+    internal_control_ct: { type: mongoose9.Schema.Types.Mixed, default: null },
+    extraction_blank: { type: String },
+    warnings: [{ type: mongoose9.Schema.Types.Mixed }],
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -1079,25 +929,20 @@ var MycoplasmaTesting = mongoose9.model(
 // libs/shared-utils/src/lib/database/mongo_db/models/barrier_integrity.ts
 import mongoose10 from "mongoose";
 import mongoosePaginate8 from "mongoose-paginate-v2";
-var formulasSchema = new mongoose10.Schema(
+var blankResistanceSchema = new mongoose10.Schema(
   {
-    mean: { type: String, default: "sum(TEER_i) / n" },
-    sd: { type: String, default: "sqrt(sum((TEER_i - mean)^2) / (n - 1))" },
-    percent_integrity: { type: String, default: "TEER_sample / TEER_healthy * 100" },
-    percent_barrier_restoration: { type: String, default: "(TEER_treatment - TEER_disease) / (TEER_healthy - TEER_disease) * 100" }
+    values: [{ type: Number }],
+    mean: { type: Number }
   },
   { _id: false }
 );
-var barrierResultSchema = new mongoose10.Schema(
+var barrierResultItemSchema = new mongoose10.Schema(
   {
-    component_name: { type: String },
-    group: { type: String },
-    teer: [{ type: Number }],
-    n: { type: Number },
-    mean: { type: Number },
-    sd: { type: Number },
-    percent_integrity: { type: Number, default: null },
-    percent_barrier_restoration: { type: Number, default: null }
+    sample_name: { type: String },
+    avg: { type: Number },
+    std: { type: Number },
+    sem: { type: Number },
+    n: { type: Number }
   },
   { _id: false }
 );
@@ -1106,20 +951,15 @@ var barrierIntegritySchema = new mongoose10.Schema(
     id: { type: Number, unique: true },
     project_id: { type: Number },
     category: { type: String, default: "efficacy_assessment" },
-    assay_type: { type: String, default: "Transepithelial Electrical Resistance (TEER)" },
-    formulas: { type: formulasSchema, default: () => ({}) },
-    healthy_mean_teer: { type: Number, default: null },
-    disease_mean_teer: { type: Number, default: null },
-    results: [barrierResultSchema],
-    warnings: [{ type: mongoose10.Schema.Types.Mixed }],
+    calculation_method: { type: String, default: "TEER = (R_sample - R_blank) x membrane_area" },
+    membrane_area: { type: Number },
+    blank_resistance: blankResistanceSchema,
+    groups: [{ type: String }],
+    raw_resistance: { type: mongoose10.Schema.Types.Mixed, default: {} },
+    sample_minus_blank: { type: mongoose10.Schema.Types.Mixed, default: {} },
+    teer_values: { type: mongoose10.Schema.Types.Mixed, default: {} },
+    results: [barrierResultItemSchema],
     graphs: { type: mongoose10.Schema.Types.Mixed, default: {} },
-    data: { type: mongoose10.Schema.Types.Mixed },
-    meta: {
-      status: { type: mongoose10.Schema.Types.Mixed, default: true },
-      message: { type: String, default: "Barrier Integrity Analysis Completed Successfully" }
-    },
-    message: { type: String, default: "Barrier Integrity Analysis Completed Successfully" },
-    success: { type: Boolean, default: true },
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -1263,6 +1103,18 @@ var buildGrowthFactorAggregationPipeline = (query, sort, skip, limit) => {
   if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
     normalizedQuery.project_id = Number(normalizedQuery.project_id);
   }
+  if (Array.isArray(normalizedQuery.$or)) {
+    normalizedQuery.$or = normalizedQuery.$or.map((condition) => {
+      const cond = { ...condition };
+      if (cond.id !== void 0 && !isNaN(Number(cond.id))) {
+        cond.id = Number(cond.id);
+      }
+      if (cond.project_id !== void 0 && !isNaN(Number(cond.project_id))) {
+        cond.project_id = Number(cond.project_id);
+      }
+      return cond;
+    });
+  }
   const pipeline = [
     { $match: normalizedQuery },
     {
@@ -1285,12 +1137,18 @@ var buildGrowthFactorAggregationPipeline = (query, sort, skip, limit) => {
         id: "$id",
         project_id: "$project_id",
         category: "$category",
-        message: "$message",
-        success: "$success",
-        number_of_image_pairs: "$number_of_image_pairs",
-        no_of_layers: "$no_of_layers",
-        lane_order: "$lane_order",
-        image_results: "$image_results",
+        target_name: { $ifNull: ["$target_name", "$category"] },
+        calculation_method: "$calculation_method",
+        number_of_lanes: "$number_of_lanes",
+        lane_names: "$lane_names",
+        selected_lanes: "$selected_lanes",
+        replicates: "$replicates",
+        intensity_unit: "$intensity_unit",
+        results: "$results",
+        images: "$images",
+        input_images: "$input_images",
+        lane_detection_note: "$lane_detection_note",
+        warnings: "$warnings",
         status: "$status",
         is_active: "$is_active",
         created_by_id: "$created_by_id",
@@ -1341,6 +1199,18 @@ var ListGrowthFactorQuantification = async (query, per_page, page_no, sort) => {
   if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
     normalizedQuery.project_id = Number(normalizedQuery.project_id);
   }
+  if (Array.isArray(normalizedQuery.$or)) {
+    normalizedQuery.$or = normalizedQuery.$or.map((condition) => {
+      const cond = { ...condition };
+      if (cond.id !== void 0 && !isNaN(Number(cond.id))) {
+        cond.id = Number(cond.id);
+      }
+      if (cond.project_id !== void 0 && !isNaN(Number(cond.project_id))) {
+        cond.project_id = Number(cond.project_id);
+      }
+      return cond;
+    });
+  }
   const total_record = await GrowthFactorQuantification.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await GrowthFactorQuantification.aggregate(
@@ -1366,6 +1236,33 @@ var ListGrowthFactorQuantification = async (query, per_page, page_no, sort) => {
     total_pages
   };
   return { resp, pagination };
+};
+var UpsertGrowthFactorQuantification = async (query, data) => {
+  const normalizedQuery = { ...query };
+  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
+    normalizedQuery.id = Number(normalizedQuery.id);
+  }
+  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
+    normalizedQuery.project_id = Number(normalizedQuery.project_id);
+  }
+  if (Array.isArray(normalizedQuery.$or)) {
+    normalizedQuery.$or = normalizedQuery.$or.map((condition) => {
+      const cond = { ...condition };
+      if (cond.id !== void 0 && !isNaN(Number(cond.id))) {
+        cond.id = Number(cond.id);
+      }
+      if (cond.project_id !== void 0 && !isNaN(Number(cond.project_id))) {
+        cond.project_id = Number(cond.project_id);
+      }
+      return cond;
+    });
+  }
+  const existing = await GrowthFactorQuantification.findOne(normalizedQuery);
+  if (!existing && (data.id == null || data.id === void 0)) {
+    const latestDocument = await GrowthFactorQuantification.findOne({}, {}, { sort: { id: -1 } });
+    data.id = latestDocument ? latestDocument.id + 1 : 1;
+  }
+  return await GrowthFactorQuantification.findOneAndUpdate(normalizedQuery, { $set: data }, { upsert: true, new: true });
 };
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/nociception_assay.ts
@@ -1411,29 +1308,17 @@ var buildNociceptionAssayAggregationPipeline = (query, sort, skip, limit) => {
         _id: 0,
         id: "$id",
         project_id: "$project_id",
-        assay_name: "$assay_name",
         category: "$category",
         calculation_method: "$calculation_method",
-        control_group: { $ifNull: ["$control_group", "$calibrator"] },
-        calibrator: { $ifNull: ["$calibrator", "$control_group"] },
-        groups: "$groups",
-        genes: { $ifNull: ["$genes", "$markers"] },
-        markers: { $ifNull: ["$markers", "$genes"] },
-        biological_replicates: "$biological_replicates",
+        control_group: "$control_group",
+        reference_gene: "$reference_gene",
+        batches: "$batches",
+        skipped_sheets: "$skipped_sheets",
         formulas: "$formulas",
-        cq_values: "$cq_values",
-        loading_control: "$loading_control",
-        dct_ddct_fold_change: "$dct_ddct_fold_change",
-        biological_replicate_averages: "$biological_replicate_averages",
-        final_result: { $ifNull: ["$final_result", "$results"] },
-        results: { $ifNull: ["$results", "$final_result"] },
-        graph: { $ifNull: ["$graph", "$graphs"] },
-        graphs: { $ifNull: ["$graphs", "$graph"] },
-        images: { $ifNull: ["$images", { $ifNull: ["$graphs", "$graph"] }] },
-        samples: "$samples",
-        data: "$data",
-        meta: "$meta",
-        message: "$message",
+        results: "$results",
+        graph: "$graph",
+        notes: "$notes",
+        file: "$file",
         status: "$status",
         is_active: "$is_active",
         created_by_id: "$created_by_id",
@@ -1499,7 +1384,7 @@ var ListNociceptionAssay = async (query, per_page, page_no, sort) => {
   const total_record = await NociceptionAssay.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await NociceptionAssay.aggregate(
-      buildNociceptionAssayAggregationPipeline(normalizedQuery, sort)
+      buildNociceptionAssayAggregationPipeline(query, sort)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -1511,7 +1396,7 @@ var ListNociceptionAssay = async (query, per_page, page_no, sort) => {
   }
   const skip_record = (page_no - 1) * per_page;
   const resp = await NociceptionAssay.aggregate(
-    buildNociceptionAssayAggregationPipeline(normalizedQuery, sort, skip_record, per_page)
+    buildNociceptionAssayAggregationPipeline(query, sort, skip_record, per_page)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
@@ -1582,17 +1467,15 @@ var buildAdventitiousAgentsAggregationPipeline = (query, sort, skip, limit) => {
         id: "$id",
         project_id: "$project_id",
         category: "$category",
-        assay_type: "$assay_type",
-        calculation_method: "$calculation_method",
-        sample_details: "$sample_details",
-        assay_configuration: "$assay_configuration",
-        samples: "$samples",
-        results: "$results",
-        summary: "$summary",
-        graphs: "$graphs",
-        meta: "$meta",
-        message: "$message",
-        success: "$success",
+        sample_id: "$sample_id",
+        sample_type: "$sample_type",
+        extraction_method: "$extraction_method",
+        assay: "$assay",
+        cutoff: "$cutoff",
+        result: "$result",
+        detected_targets: "$detected_targets",
+        invalid_targets: "$invalid_targets",
+        targets: "$targets",
         status: "$status",
         is_active: "$is_active",
         created_by_id: "$created_by_id",
@@ -1704,11 +1587,13 @@ var buildWoundHealingAggregationPipeline = (query, sort, skip, limit) => {
         category: "$category",
         analysis_type: "$analysis_type",
         patient_id: "$patient_id",
+        calculation_method: "$calculation_method",
         app_inputs: "$app_inputs",
         image_count: "$image_count",
         images: "$images",
         results: "$results",
         graphs: "$graphs",
+        detected_wound_images: "$detected_wound_images",
         output_images: "$output_images",
         data: "$data",
         meta: "$meta",
@@ -1954,15 +1839,12 @@ var buildMycoplasmaTestingAggregationPipeline = (query, sort, skip, limit) => {
         id: "$id",
         project_id: "$project_id",
         category: "$category",
-        assay_type: "$assay_type",
-        calculation_method: "$calculation_method",
-        assay_rules: "$assay_rules",
-        samples: "$samples",
-        results: "$results",
-        graphs: "$graphs",
-        meta: "$meta",
-        message: "$message",
-        success: "$success",
+        sample_id: "$sample_id",
+        result: "$result",
+        replicates: "$replicates",
+        internal_control_ct: "$internal_control_ct",
+        extraction_blank: "$extraction_blank",
+        warnings: "$warnings",
         status: "$status",
         is_active: "$is_active",
         created_by_id: "$created_by_id",
@@ -2050,6 +1932,18 @@ var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit) => {
   if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
     normalizedQuery.project_id = Number(normalizedQuery.project_id);
   }
+  if (Array.isArray(normalizedQuery.$or)) {
+    normalizedQuery.$or = normalizedQuery.$or.map((condition) => {
+      const cond = { ...condition };
+      if (cond.id !== void 0 && !isNaN(Number(cond.id))) {
+        cond.id = Number(cond.id);
+      }
+      if (cond.project_id !== void 0 && !isNaN(Number(cond.project_id))) {
+        cond.project_id = Number(cond.project_id);
+      }
+      return cond;
+    });
+  }
   const pipeline = [
     { $match: normalizedQuery },
     {
@@ -2072,24 +1966,37 @@ var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit) => {
         id: "$id",
         project_id: "$project_id",
         category: "$category",
-        assay_type: "$assay_type",
-        formulas: "$formulas",
-        healthy_mean_teer: "$healthy_mean_teer",
-        disease_mean_teer: "$disease_mean_teer",
+        calculation_method: "$calculation_method",
+        membrane_area: "$membrane_area",
+        blank_resistance: "$blank_resistance",
+        groups: "$groups",
+        raw_resistance: "$raw_resistance",
+        sample_minus_blank: "$sample_minus_blank",
+        teer_values: "$teer_values",
         results: "$results",
-        warnings: "$warnings",
         graphs: "$graphs",
-        data: "$data",
-        meta: "$meta",
-        message: "$message",
-        success: "$success",
         status: "$status",
         is_active: "$is_active",
         created_by_id: "$created_by_id",
         updated_by_id: "$updated_by_id",
         createdAt: "$createdAt",
         updatedAt: "$updatedAt",
-        project_details: "$project_details"
+        project: {
+          $cond: {
+            if: { $ifNull: ["$project_details", false] },
+            then: {
+              id: "$project_details.id",
+              project_name: "$project_details.project_name",
+              project_unique_id: "$project_details.project_unique_id",
+              experimental_model: "$project_details.experimental_model",
+              test_drug: "$project_details.test_drug",
+              reference_drug: "$project_details.reference_drug",
+              status: "$project_details.status",
+              is_active: "$project_details.is_active"
+            },
+            else: null
+          }
+        }
       }
     }
   ];
@@ -2109,8 +2016,27 @@ var GetBarrierIntegrity = async (query) => {
   const results = await BarrierIntegrity.aggregate(pipeline).exec();
   return results && results.length > 0 ? results[0] : null;
 };
-var ListBarrierIntegrity = async (query, per_page, page_no, sort = { createdAt: -1 }) => {
-  const total_record = await BarrierIntegrity.countDocuments(query);
+var ListBarrierIntegrity = async (query, per_page, page_no, sort) => {
+  const normalizedQuery = { ...query };
+  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
+    normalizedQuery.id = Number(normalizedQuery.id);
+  }
+  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
+    normalizedQuery.project_id = Number(normalizedQuery.project_id);
+  }
+  if (Array.isArray(normalizedQuery.$or)) {
+    normalizedQuery.$or = normalizedQuery.$or.map((condition) => {
+      const cond = { ...condition };
+      if (cond.id !== void 0 && !isNaN(Number(cond.id))) {
+        cond.id = Number(cond.id);
+      }
+      if (cond.project_id !== void 0 && !isNaN(Number(cond.project_id))) {
+        cond.project_id = Number(cond.project_id);
+      }
+      return cond;
+    });
+  }
+  const total_record = await BarrierIntegrity.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await BarrierIntegrity.aggregate(
       buildBarrierIntegrityAggregationPipeline(query, sort)
@@ -2135,6 +2061,33 @@ var ListBarrierIntegrity = async (query, per_page, page_no, sort = { createdAt: 
     total_pages
   };
   return { resp, pagination };
+};
+var UpsertBarrierIntegrity = async (query, data) => {
+  const normalizedQuery = { ...query };
+  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
+    normalizedQuery.id = Number(normalizedQuery.id);
+  }
+  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
+    normalizedQuery.project_id = Number(normalizedQuery.project_id);
+  }
+  if (Array.isArray(normalizedQuery.$or)) {
+    normalizedQuery.$or = normalizedQuery.$or.map((condition) => {
+      const cond = { ...condition };
+      if (cond.id !== void 0 && !isNaN(Number(cond.id))) {
+        cond.id = Number(cond.id);
+      }
+      if (cond.project_id !== void 0 && !isNaN(Number(cond.project_id))) {
+        cond.project_id = Number(cond.project_id);
+      }
+      return cond;
+    });
+  }
+  const existing = await BarrierIntegrity.findOne(normalizedQuery);
+  if (!existing && (data.id == null || data.id === void 0)) {
+    const latestDocument = await BarrierIntegrity.findOne({}, {}, { sort: { id: -1 } });
+    data.id = latestDocument ? latestDocument.id + 1 : 1;
+  }
+  return await BarrierIntegrity.findOneAndUpdate(normalizedQuery, { $set: data }, { upsert: true, new: true });
 };
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/file_upload.ts
@@ -2373,6 +2326,49 @@ var UpsertFileUpload = async (query, data) => {
     data.expires_at = new Date(new Date(data.created_at).getTime() + expiresInSeconds * 1e3);
   }
   return await FileUpload.findOneAndUpdate(normalizedQuery, { $set: data }, { upsert: true, new: true });
+};
+
+// libs/shared-utils/src/lib/database/mongo_db/repository/user.ts
+var CreateUser = async (data) => {
+  if (!data.id) {
+    const latestDocument = await User.findOne({}, {}, { sort: { id: -1 } });
+    data.id = latestDocument && latestDocument.id ? latestDocument.id + 1 : 1;
+  }
+  if (data.is_active === void 0) {
+    data.is_active = true;
+  }
+  return await createDocument(User, data);
+};
+var UpdateUser = async (query, data) => {
+  const updateData = { ...data };
+  delete updateData.id;
+  delete updateData._id;
+  return await updateDocument(User, query, updateData);
+};
+var DeleteUser = async (query) => {
+  return await deleteDocument(User, query);
+};
+var GetUser = async (query, projection) => {
+  return await getOne(User, query, projection);
+};
+var ListUsers = async (query, perPage = 20, pageNo = 1, sort = { createdAt: -1 }, projection) => {
+  const resp = await listDocuments(User, query, perPage, pageNo, sort, projection);
+  const pagination = await getPagination(User, query, perPage, pageNo);
+  return { resp, pagination };
+};
+var GetPaginationForUser = async (query, perPage = 20, pageNo = 1) => {
+  return await getPagination(User, query, perPage, pageNo);
+};
+var UpsertUser = async (query, data) => {
+  const updateData = { ...data };
+  if (!updateData.id) {
+    const existing = await User.findOne(query);
+    if (!existing) {
+      const latestDocument = await User.findOne({}, {}, { sort: { id: -1 } });
+      updateData.id = latestDocument && latestDocument.id ? latestDocument.id + 1 : 1;
+    }
+  }
+  return await upsertDocument(User, query, updateData);
 };
 
 // apps/backend_service/src/controllers/project/service.ts
@@ -2996,7 +2992,7 @@ var GrowthFactorQuantificationService = class {
   }
   async upsert(query, data) {
     try {
-      return await upsertDocument(GrowthFactorQuantification, query, data);
+      return await UpsertGrowthFactorQuantification(query, data);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
@@ -3040,18 +3036,98 @@ var service_default2 = GrowthFactorQuantificationService;
 // apps/backend_service/src/controllers/mechanistic_analysis/growth_factor_quantification/handler.ts
 var newService2 = new service_default2();
 var jsonWebToken2 = new JsonWebToken();
+function normalizePayload(body, query) {
+  if (!body || typeof body !== "object") {
+    body = {};
+  }
+  if (body.data && typeof body.data === "object" && !Array.isArray(body.data)) {
+    body = {
+      ...body.data,
+      ...body
+    };
+    delete body.data;
+  }
+  if ((body.project_id === void 0 || body.project_id === null || body.project_id === "") && query?.project_id) {
+    body.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
+  }
+  if (body.project_id !== void 0 && body.project_id !== null && !isNaN(Number(body.project_id))) {
+    body.project_id = Number(body.project_id);
+  }
+  if (!body.category && query?.category) {
+    body.category = query.category;
+  }
+  if (!body.target_name && query?.target_name) {
+    body.target_name = query.target_name;
+  }
+  if (body.id !== void 0 && body.id !== null && !isNaN(Number(body.id))) {
+    body.id = Number(body.id);
+  }
+  if (body.target_name && !body.category) {
+    body.category = body.target_name;
+  } else if (body.category && !body.target_name) {
+    body.target_name = body.category;
+  }
+  if (!body.category) {
+    body.category = "VEGF";
+    body.target_name = "VEGF";
+  }
+  if (body.number_of_lanes === void 0) {
+    if (Array.isArray(body.results)) {
+      body.number_of_lanes = body.results.length;
+    } else if (body.results && typeof body.results === "object") {
+      const firstKey = Object.keys(body.results)[0];
+      if (firstKey && Array.isArray(body.results[firstKey])) {
+        body.number_of_lanes = body.results[firstKey].length;
+      }
+    } else if (Array.isArray(body.lane_names)) {
+      body.number_of_lanes = body.lane_names.length;
+    }
+  } else if (!isNaN(Number(body.number_of_lanes))) {
+    body.number_of_lanes = Number(body.number_of_lanes);
+  }
+  if (!body.lane_names || !Array.isArray(body.lane_names)) {
+    if (body.results && typeof body.results === "object") {
+      const firstKey = Object.keys(body.results)[0];
+      if (firstKey && Array.isArray(body.results[firstKey])) {
+        body.lane_names = body.results[firstKey].map((r, idx) => r.lane_name || `Lane ${idx + 1}`);
+      }
+    }
+  }
+  if (!body.selected_lanes || !Array.isArray(body.selected_lanes)) {
+    if (body.number_of_lanes) {
+      body.selected_lanes = Array.from({ length: body.number_of_lanes }, (_, i) => i + 1);
+    }
+  }
+  if (!body.warnings || !Array.isArray(body.warnings)) {
+    body.warnings = [];
+  }
+  if (body.status === void 0) {
+    body.status = "completed";
+  }
+  if (body.is_active === void 0) {
+    body.is_active = true;
+  }
+  return body;
+}
 var Handler2 = class {
   async create(req, res, next) {
     try {
-      let { body, headers } = req;
+      let { body, headers, query } = req;
+      let decoded = {};
       if (headers?.authorization) {
         let token = headers.authorization.split(" ")[1];
         if (token) {
-          let decoded = await jsonWebToken2.verify(token);
-          body.created_by_id = decoded?.ID;
+          try {
+            decoded = await jsonWebToken2.verify(token);
+          } catch {
+          }
         }
       }
+      body = normalizePayload(body, query);
       body.is_active = true;
+      if (decoded?.ID) {
+        body.created_by_id = decoded?.ID;
+      }
       body.createdAt = /* @__PURE__ */ new Date();
       let resp = await newService2.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "GrowthFactorQuantification Created Successfully"));
@@ -3061,20 +3137,44 @@ var Handler2 = class {
   }
   async upsert(req, res, next) {
     try {
-      let { body } = req;
+      let { body, headers, query: reqQuery } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken2.verify(token);
+          } catch {
+          }
+        }
+      }
+      body = normalizePayload(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
+      if (decoded?.ID) {
+        body.updated_by_id = decoded?.ID;
+      }
       let query = {};
-      if (body?.id) {
-        query.id = body.id;
-      } else if (body?.category && body?.project_id) {
+      if (body?.id !== void 0 && !isNaN(Number(body.id))) {
+        query = { id: Number(body.id) };
+      } else if (body?.project_id !== void 0 && (body?.category || body?.target_name)) {
+        const targetVal = body.category || body.target_name;
         query = {
-          "$and": [
-            { "category": body?.category },
-            { "project_id": body?.project_id }
+          $and: [
+            { project_id: Number(body.project_id) },
+            {
+              $or: [
+                { category: targetVal },
+                { category: targetVal.toLowerCase() },
+                { target_name: targetVal },
+                { target_name: new RegExp(`^${targetVal}$`, "i") }
+              ]
+            }
           ]
         };
+      } else if (body?.project_id !== void 0) {
+        query = { project_id: Number(body.project_id) };
       } else {
-        query = { "category": body?.category };
+        query = { category: body?.category };
       }
       let resp = await newService2.upsert(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "GrowthFactorQuantification Upserted Successfully"));
@@ -3084,11 +3184,21 @@ var Handler2 = class {
   }
   async update(req, res, next) {
     try {
-      let { body, params } = req;
+      let { body, params, query: reqQuery } = req;
+      body = normalizePayload(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService2.update(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "GrowthFactorQuantification Updated Successfully"));
     } catch (err) {
@@ -3098,9 +3208,18 @@ var Handler2 = class {
   async delete(req, res, next) {
     try {
       let { params } = req;
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService2.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "GrowthFactorQuantification Deleted Successfully"));
     } catch (err) {
@@ -3109,10 +3228,36 @@ var Handler2 = class {
   }
   async get(req, res, next) {
     try {
-      let { params } = req;
-      let query = {
-        "id": params?.id
-      };
+      let { params, query: reqQuery } = req;
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
+      if (reqQuery?.category || reqQuery?.target_name) {
+        const target = reqQuery.target_name || reqQuery.category;
+        const targetCondition = {
+          $or: [
+            { category: target },
+            { category: target.toLowerCase() },
+            { target_name: target },
+            { target_name: new RegExp(`^${target}$`, "i") }
+          ]
+        };
+        query = {
+          $and: [
+            query,
+            targetCondition
+          ]
+        };
+      }
       let resp = await newService2.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "GrowthFactorQuantification Retrieved Successfully"));
@@ -3134,8 +3279,16 @@ var Handler2 = class {
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
-      if (!(typeof query?.category === "undefined")) {
-        filterQuery.category = query?.category;
+      if (query?.category || query?.target_name) {
+        const target = query.target_name || query.category;
+        and_conditions.push({
+          $or: [
+            { category: target },
+            { category: target.toLowerCase() },
+            { target_name: target },
+            { target_name: new RegExp(`^${target}$`, "i") }
+          ]
+        });
       }
       if (!(typeof query?.project_id === "undefined")) {
         filterQuery.project_id = isNaN(Number(query?.project_id)) ? query?.project_id : Number(query?.project_id);
@@ -3149,8 +3302,12 @@ var Handler2 = class {
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
+      if (and_conditions.length > 0) {
+        filterQuery = {
+          ...filterQuery,
+          "$and": and_conditions
+        };
+      }
       let resp = await newService2.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "GrowthFactorQuantification retrieved Successfully"));
     } catch (err) {
@@ -3162,58 +3319,39 @@ var handler_default2 = Handler2;
 
 // apps/backend_service/src/controllers/mechanistic_analysis/growth_factor_quantification/validation.ts
 import { z as z2 } from "zod";
-var LaneResultSchema = z2.object({
-  lane_no: z2.number().optional(),
-  lane: z2.string().optional(),
-  lane_category: z2.string().optional(),
-  lane_group: z2.string().optional(),
-  sample_label: z2.string().optional(),
-  estimated_center_percentage: z2.string().optional(),
-  status: z2.string().optional(),
-  target_intensity: z2.number().optional(),
-  beta_actin_intensity: z2.number().optional(),
-  common_beta_actin_reference: z2.number().optional(),
-  normalized_expression: z2.number().optional(),
-  fold_change_vs_reference: z2.number().optional(),
-  rank: z2.number().optional(),
-  target_background: z2.number().optional(),
-  target_saturated_fraction: z2.number().optional(),
-  actin_saturated_fraction: z2.number().optional()
-});
-var ImageResultSchema = z2.object({
-  pair_number: z2.number().optional(),
-  category: z2.string().optional(),
-  target_image: z2.object({
-    filename: z2.string().optional(),
-    original_image_base64: z2.string().optional(),
-    processed_image_base64: z2.string().optional()
-  }).optional(),
-  actin_image: z2.object({
-    filename: z2.string().optional(),
-    original_image_base64: z2.string().optional(),
-    processed_image_base64: z2.string().optional()
-  }).optional(),
-  results: z2.array(LaneResultSchema).optional(),
-  graphs: z2.object({
-    target_intensity_graph_base64: z2.string().optional(),
-    normalized_expression_graph_base64: z2.string().optional(),
-    fold_change_graph_base64: z2.string().optional()
-  }).passthrough().optional()
+var ReplicatesSchema = z2.object({
+  target_images: z2.number().optional(),
+  loading_control_images: z2.number().optional(),
+  error_bars: z2.any().nullable().optional()
 }).passthrough();
 var GrowthFactorQuantificationSchema = z2.object({
+  id: z2.union([z2.number(), z2.string()]).optional(),
   project_id: z2.union([z2.number(), z2.string()]).optional(),
-  category: z2.string().min(1, "Category is required"),
-  message: z2.string().optional(),
-  success: z2.boolean().optional(),
-  number_of_image_pairs: z2.number().optional(),
-  no_of_layers: z2.number().optional(),
-  lane_order: z2.string().optional(),
-  image_results: z2.array(ImageResultSchema).optional(),
+  category: z2.string().optional(),
+  target_name: z2.string().optional(),
+  calculation_method: z2.string().optional(),
+  number_of_lanes: z2.union([z2.number(), z2.string()]).optional(),
+  lane_names: z2.array(z2.string()).optional(),
+  selected_lanes: z2.array(z2.union([z2.number(), z2.string()])).optional(),
+  replicates: ReplicatesSchema.optional(),
+  intensity_unit: z2.string().optional(),
+  results: z2.any().optional(),
+  images: z2.any().optional(),
+  input_images: z2.any().optional(),
+  lane_detection_note: z2.string().optional(),
+  warnings: z2.array(z2.any()).optional(),
   status: z2.string().optional(),
   is_active: z2.boolean().optional()
 }).passthrough();
 function validateGrowthFactorQuantification(req, res, next) {
-  const result = GrowthFactorQuantificationSchema.safeParse(req.body);
+  let payloadToValidate = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) && !req.body.target_name && !req.body.category ? { ...req.body.data, ...req.body } : req.body;
+  if (!payloadToValidate || typeof payloadToValidate !== "object") {
+    payloadToValidate = {};
+  }
+  if (!payloadToValidate.category && payloadToValidate.target_name) {
+    payloadToValidate.category = payloadToValidate.target_name;
+  }
+  const result = GrowthFactorQuantificationSchema.safeParse(payloadToValidate);
   if (!result.success) {
     const issues = result?.error?.issues || [];
     return res.status(500).json(apiResponse.FAILURE_RESP({}, issues, "Validation Failed"));
@@ -3294,7 +3432,7 @@ var service_default3 = NociceptionAssayService;
 // apps/backend_service/src/controllers/mechanistic_analysis/nociception_assay/handler.ts
 var newService3 = new service_default3();
 var jsonWebToken3 = new JsonWebToken();
-function normalizePayload(body, query) {
+function normalizePayload2(body, query) {
   if (!body || typeof body !== "object") {
     body = {};
   }
@@ -3305,7 +3443,7 @@ function normalizePayload(body, query) {
       data: body.data
     };
   }
-  if (!body.project_id && query?.project_id) {
+  if ((body.project_id === void 0 || body.project_id === null || body.project_id === "") && query?.project_id) {
     body.project_id = query.project_id;
   }
   if (body.project_id !== void 0 && body.project_id !== null && !isNaN(Number(body.project_id))) {
@@ -3314,26 +3452,14 @@ function normalizePayload(body, query) {
   if (body.id !== void 0 && body.id !== null && !isNaN(Number(body.id))) {
     body.id = Number(body.id);
   }
-  if (body.control_group && !body.calibrator) {
-    body.calibrator = body.control_group;
-  } else if (body.calibrator && !body.control_group) {
-    body.control_group = body.calibrator;
+  if (!body.category) {
+    body.category = "mechanistic_analysis";
   }
-  if (body.genes && !body.markers) {
-    body.markers = body.genes;
-  } else if (body.markers && !body.genes) {
-    body.genes = body.markers;
+  if (body.status === void 0) {
+    body.status = "completed";
   }
-  if (body.final_result && !body.results) {
-    body.results = body.final_result;
-  } else if (body.results && !body.final_result) {
-    body.final_result = body.results;
-  }
-  const activeGraph = body.graph || body.graphs || body.images;
-  if (activeGraph) {
-    if (!body.graph) body.graph = activeGraph;
-    if (!body.graphs) body.graphs = activeGraph;
-    if (!body.images) body.images = activeGraph;
+  if (body.is_active === void 0) {
+    body.is_active = true;
   }
   return body;
 }
@@ -3348,9 +3474,11 @@ var Handler3 = class {
         } catch {
         }
       }
-      body = normalizePayload(body, query);
+      body = normalizePayload2(body, query);
       body.is_active = true;
-      body.created_by_id = decoded?.ID;
+      if (decoded?.ID) {
+        body.created_by_id = decoded?.ID;
+      }
       body.createdAt = /* @__PURE__ */ new Date();
       let resp = await newService3.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "NociceptionAssay Created Successfully"));
@@ -3360,9 +3488,19 @@ var Handler3 = class {
   }
   async upsert(req, res, next) {
     try {
-      let { body, query: reqQuery } = req;
-      body = normalizePayload(body, reqQuery);
+      let { body, headers, query: reqQuery } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        try {
+          decoded = await jsonWebToken3.verify(headers.authorization.split(" ")[1]);
+        } catch {
+        }
+      }
+      body = normalizePayload2(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
+      if (decoded?.ID) {
+        body.updated_by_id = decoded?.ID;
+      }
       const conditions = [];
       if (body?.id !== void 0 && !isNaN(Number(body.id))) {
         conditions.push({ id: Number(body.id) });
@@ -3387,7 +3525,7 @@ var Handler3 = class {
   async update(req, res, next) {
     try {
       let { body, params, query: reqQuery } = req;
-      body = normalizePayload(body, reqQuery);
+      body = normalizePayload2(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
       let idParam = params?.id;
       let query = {};
@@ -3430,22 +3568,20 @@ var Handler3 = class {
   }
   async get(req, res, next) {
     try {
-      let { params, query } = req;
+      let { params } = req;
       let idParam = params?.id;
-      let findQuery = {};
+      let query = {};
       if (idParam !== void 0 && !isNaN(Number(idParam))) {
-        findQuery = {
+        query = {
           $or: [
             { id: Number(idParam) },
             { project_id: Number(idParam) }
           ]
         };
-      } else if (idParam) {
-        findQuery = { id: idParam };
-      } else if (query?.project_id && !isNaN(Number(query.project_id))) {
-        findQuery = { project_id: Number(query.project_id) };
+      } else {
+        query = { id: idParam };
       }
-      let resp = await newService3.get(findQuery);
+      let resp = await newService3.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "NociceptionAssay Retrieved Successfully"));
       } else {
@@ -3466,35 +3602,26 @@ var Handler3 = class {
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
-      if (!(typeof query?.project_id === "undefined")) {
-        const numericProjectId = Number(query.project_id);
-        filterQuery.project_id = !isNaN(numericProjectId) ? numericProjectId : query.project_id;
+      if (!(typeof query?.category === "undefined")) {
+        filterQuery.category = query?.category;
       }
-      if (!(typeof query?.assay_name === "undefined")) {
-        filterQuery.assay_name = { $regex: query?.assay_name, $options: "i" };
+      if (!(typeof query?.project_id === "undefined")) {
+        filterQuery.project_id = isNaN(Number(query?.project_id)) ? query?.project_id : Number(query?.project_id);
       }
       if (!(typeof query?.control_group === "undefined")) {
-        filterQuery.$or = [
-          { control_group: { $regex: query?.control_group, $options: "i" } },
-          { calibrator: { $regex: query?.control_group, $options: "i" } }
-        ];
-      } else if (!(typeof query?.calibrator === "undefined")) {
-        filterQuery.$or = [
-          { control_group: { $regex: query?.calibrator, $options: "i" } },
-          { calibrator: { $regex: query?.calibrator, $options: "i" } }
-        ];
+        filterQuery.control_group = query?.control_group;
       }
       if (!(typeof query?.status === "undefined")) {
         filterQuery.status = query?.status;
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
       let sort = { "createdAt": -1 };
       let per_page = parseInt(query?.per_page) || -1;
       let page_no = 1;
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
+      if (and_conditions.length > 0)
+        filterQuery = { "$and": and_conditions };
       let resp = await newService3.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "NociceptionAssay retrieved Successfully"));
     } catch (err) {
@@ -3509,35 +3636,22 @@ import { z as z3 } from "zod";
 var NociceptionAssaySchema = z3.object({
   id: z3.union([z3.number(), z3.string()]).optional(),
   project_id: z3.union([z3.number(), z3.string()]).optional(),
-  assay_name: z3.string().optional(),
-  category: z3.string().optional(),
+  category: z3.string().optional().default("mechanistic_analysis"),
   calculation_method: z3.string().optional(),
   control_group: z3.string().optional(),
-  calibrator: z3.string().optional(),
-  groups: z3.array(z3.string()).optional(),
-  genes: z3.array(z3.string()).optional(),
-  markers: z3.array(z3.string()).optional(),
-  biological_replicates: z3.array(z3.string()).optional(),
+  reference_gene: z3.string().optional(),
+  batches: z3.array(z3.string()).optional(),
+  skipped_sheets: z3.array(z3.string()).optional(),
   formulas: z3.any().optional(),
-  cq_values: z3.any().optional(),
-  loading_control: z3.any().optional(),
-  dct_ddct_fold_change: z3.any().optional(),
-  biological_replicate_averages: z3.any().optional(),
-  final_result: z3.any().optional(),
   results: z3.any().optional(),
   graph: z3.any().optional(),
-  graphs: z3.any().optional(),
-  images: z3.any().optional(),
-  samples: z3.array(z3.any()).optional(),
-  data: z3.any().optional(),
-  meta: z3.any().optional(),
-  message: z3.string().optional(),
+  notes: z3.array(z3.string()).optional(),
+  file: z3.any().optional(),
   status: z3.string().optional(),
-  description: z3.string().optional(),
   is_active: z3.boolean().optional()
 }).passthrough();
 function validateNociceptionAssay(req, res, next) {
-  const payloadToValidate = req.body?.data && typeof req.body.data === "object" && !req.body.calculation_method && !req.body.control_group ? { ...req.body.data, ...req.body } : req.body;
+  let payloadToValidate = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) && !req.body.calculation_method && !req.body.control_group ? { ...req.body.data, ...req.body } : req.body;
   const result = NociceptionAssaySchema.safeParse(payloadToValidate);
   if (!result.success) {
     const issues = result?.error?.issues || [];
@@ -3624,10 +3738,64 @@ var service_default4 = AdventitiousAgentsService;
 // apps/backend_service/src/controllers/safety_assessment/adventitious_agents/handler.ts
 var newService4 = new service_default4();
 var jsonWebToken4 = new JsonWebToken();
+var normalizeAdventitiousAgentsPayload = (data, query) => {
+  if (!data || typeof data !== "object") {
+    data = {};
+  }
+  if (data.data && typeof data.data === "object" && !Array.isArray(data.data)) {
+    data = {
+      ...data.data,
+      ...data
+    };
+    delete data.data;
+  }
+  if ((data.project_id === void 0 || data.project_id === null || data.project_id === "") && query?.project_id) {
+    data.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
+  }
+  if (data.project_id !== void 0 && data.project_id !== null && !isNaN(Number(data.project_id))) {
+    data.project_id = Number(data.project_id);
+  }
+  if (!data.category && query?.category) {
+    data.category = query.category;
+  }
+  if (!data.category) {
+    data.category = "safety_assessment";
+  }
+  if (!data.assay) {
+    data.assay = "qPCR";
+  }
+  if (data.cutoff === void 0 || data.cutoff === null) {
+    data.cutoff = 35;
+  }
+  if (!data.detected_targets || !Array.isArray(data.detected_targets)) {
+    data.detected_targets = [];
+  }
+  if (!data.invalid_targets || !Array.isArray(data.invalid_targets)) {
+    data.invalid_targets = [];
+  }
+  if (data.targets && Array.isArray(data.targets)) {
+    data.targets = data.targets.map((tgt) => ({
+      target: tgt.target,
+      sample_ct: Array.isArray(tgt.sample_ct) ? tgt.sample_ct : [],
+      positive_control_ct: Array.isArray(tgt.positive_control_ct) ? tgt.positive_control_ct : [],
+      negative_control_ct: Array.isArray(tgt.negative_control_ct) ? tgt.negative_control_ct : [],
+      internal_control_ct: tgt.internal_control_ct !== void 0 ? tgt.internal_control_ct : null,
+      replicate_results: Array.isArray(tgt.replicate_results) ? tgt.replicate_results : [],
+      target_result: tgt.target_result || "Not detected"
+    }));
+  } else {
+    data.targets = [];
+  }
+  if (!data.status) {
+    data.status = "completed";
+  }
+  return data;
+};
 var Handler4 = class {
   async create(req, res, next) {
     try {
       let { body, headers, query } = req;
+      body = normalizeAdventitiousAgentsPayload(body, query);
       if (headers?.authorization) {
         let token = headers.authorization.split(" ")[1];
         if (token) {
@@ -3639,7 +3807,7 @@ var Handler4 = class {
         }
       }
       if (!body?.project_id && query?.project_id) {
-        body.project_id = query.project_id;
+        body.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
       }
       if (!body?.category) {
         body.category = "safety_assessment";
@@ -3654,29 +3822,30 @@ var Handler4 = class {
   }
   async upsert(req, res, next) {
     try {
-      let { body } = req;
+      let { body, query } = req;
+      body = normalizeAdventitiousAgentsPayload(body, query);
       body.updatedAt = /* @__PURE__ */ new Date();
-      let query = {};
+      let filterQuery = {};
       if (body?.id) {
-        query.id = body.id;
+        filterQuery.id = !isNaN(Number(body.id)) ? Number(body.id) : body.id;
       } else if (body?.category && body?.project_id) {
-        query = {
+        filterQuery = {
           "$and": [
             { "category": body?.category },
             { "project_id": body?.project_id }
           ]
         };
       } else if (body?.project_id) {
-        query = {
+        filterQuery = {
           "$and": [
             { "category": body?.category || "safety_assessment" },
             { "project_id": body?.project_id }
           ]
         };
       } else {
-        query = { "category": body?.category || "safety_assessment" };
+        filterQuery = { "category": body?.category || "safety_assessment" };
       }
-      let resp = await newService4.upsert(query, body);
+      let resp = await newService4.upsert(filterQuery, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "AdventitiousAgents Upserted Successfully"));
     } catch (err) {
       next(err);
@@ -3684,12 +3853,14 @@ var Handler4 = class {
   }
   async update(req, res, next) {
     try {
-      let { body, params } = req;
+      let { body, params, query } = req;
+      body = normalizeAdventitiousAgentsPayload(body, query);
       body.updatedAt = /* @__PURE__ */ new Date();
-      let query = {
-        "id": params?.id
+      const targetId = params?.id !== void 0 ? !isNaN(Number(params.id)) ? Number(params.id) : params.id : body?.id !== void 0 ? !isNaN(Number(body.id)) ? Number(body.id) : body.id : void 0;
+      let filterQuery = {
+        "id": targetId
       };
-      let resp = await newService4.update(query, body);
+      let resp = await newService4.update(filterQuery, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "AdventitiousAgents Updated Successfully"));
     } catch (err) {
       next(err);
@@ -3699,7 +3870,7 @@ var Handler4 = class {
     try {
       let { params } = req;
       let query = {
-        "id": params?.id
+        "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
       };
       let resp = await newService4.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "AdventitiousAgents Deleted Successfully"));
@@ -3711,7 +3882,7 @@ var Handler4 = class {
     try {
       let { params } = req;
       let query = {
-        "id": params?.id
+        "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
       };
       let resp = await newService4.get(query);
       if (resp) {
@@ -3743,8 +3914,14 @@ var Handler4 = class {
       if (!(typeof query?.status === "undefined")) {
         filterQuery.status = query?.status;
       }
+      if (!(typeof query?.assay === "undefined")) {
+        filterQuery.assay = { $regex: query?.assay, $options: "i" };
+      }
       if (!(typeof query?.assay_type === "undefined")) {
-        filterQuery.assay_type = { $regex: query?.assay_type, $options: "i" };
+        filterQuery.assay = { $regex: query?.assay_type, $options: "i" };
+      }
+      if (!(typeof query?.sample_id === "undefined")) {
+        filterQuery.sample_id = query?.sample_id;
       }
       let sort = { "createdAt": -1 };
       let per_page = parseInt(query?.per_page) || -1;
@@ -3765,98 +3942,33 @@ var handler_default4 = Handler4;
 
 // apps/backend_service/src/controllers/safety_assessment/adventitious_agents/validation.ts
 import { z as z4 } from "zod";
-var SampleDetailsSchema = z4.object({
-  sample_id: z4.string().optional(),
-  sample_type: z4.string().optional(),
-  collection_point: z4.string().optional(),
-  extraction_method: z4.string().optional(),
-  internal_control_type: z4.string().optional(),
-  internal_control_name: z4.string().optional(),
-  extraction_control_status: z4.string().optional()
-}).passthrough();
-var InternalControlRangeSchema = z4.object({
-  min_ct: z4.number().optional(),
-  max_ct: z4.number().optional()
-}).passthrough();
-var AssayConfigurationItemSchema = z4.object({
-  viral_agent: z4.string().optional(),
-  assay: z4.string().optional(),
-  positive_control_id: z4.string().optional(),
-  cutoff: z4.number().optional(),
-  borderline_interval: z4.number().optional(),
-  lod: z4.union([z4.number(), z4.string()]).optional(),
-  max_accepted_ct: z4.number().optional(),
-  internal_control_range: InternalControlRangeSchema.optional(),
-  suggested_internal_control: z4.string().optional()
-}).passthrough();
-var ViralInputSchema = z4.object({
-  viral_agent: z4.string().optional(),
-  sample_ct: z4.number().optional(),
-  positive_control_ct: z4.number().optional(),
-  negative_control_ct: z4.number().optional(),
-  internal_control_ct: z4.number().optional()
-}).passthrough();
-var SampleItemSchema = z4.object({
-  sample_id: z4.string().optional(),
-  sample_type: z4.string().optional(),
-  collection_point: z4.string().optional(),
-  extraction_method: z4.string().optional(),
-  viral_inputs: z4.array(ViralInputSchema).optional()
-}).passthrough();
-var BorderlineRangeSchema = z4.object({
-  lower_inclusive: z4.number().optional(),
-  upper_exclusive: z4.number().optional()
-}).passthrough();
-var ResultItemSchema = z4.object({
-  viral_agent: z4.string().optional(),
-  assay: z4.string().optional(),
-  positive_control_id: z4.string().optional(),
-  sample_ct: z4.number().optional(),
-  sample_ct_status: z4.string().optional(),
-  positive_control_ct: z4.number().optional(),
-  positive_control_status: z4.string().optional(),
-  negative_control_ct: z4.number().optional(),
-  negative_control_status: z4.string().optional(),
-  internal_control_ct: z4.number().optional(),
-  internal_control_status: z4.string().optional(),
-  delta_ct_sample_minus_positive: z4.number().optional(),
-  cutoff: z4.number().optional(),
-  borderline_interval: z4.number().optional(),
-  borderline_range: BorderlineRangeSchema.optional(),
-  lod: z4.union([z4.number(), z4.string()]).optional(),
-  max_accepted_ct: z4.number().optional(),
-  internal_control_range: InternalControlRangeSchema.optional(),
-  run_validity: z4.string().optional(),
-  internal_control_qc: z4.string().optional(),
-  qc_status: z4.string().optional(),
-  screening_result: z4.string().optional(),
-  interpretation: z4.string().optional(),
-  notes: z4.array(z4.any()).optional()
-}).passthrough();
-var SummarySchema = z4.object({
-  total_targets: z4.number().optional(),
-  not_detected: z4.number().optional(),
-  detected: z4.number().optional(),
-  inconclusive: z4.number().optional(),
-  invalid: z4.number().optional(),
-  overall_viral_screening_status: z4.string().optional(),
-  assay_controls: z4.string().optional(),
-  pcr_inhibition: z4.string().optional(),
-  overall_safety_assessment: z4.string().optional()
+var TargetItemSchema = z4.object({
+  target: z4.string().optional(),
+  sample_ct: z4.array(z4.union([z4.number(), z4.string(), z4.null()])).optional(),
+  positive_control_ct: z4.array(z4.union([z4.number(), z4.string(), z4.null()])).optional(),
+  negative_control_ct: z4.array(z4.union([z4.number(), z4.string(), z4.null()])).optional(),
+  internal_control_ct: z4.union([
+    z4.array(z4.union([z4.number(), z4.string(), z4.null()])),
+    z4.null(),
+    z4.string(),
+    z4.number()
+  ]).optional(),
+  replicate_results: z4.array(z4.string()).optional(),
+  target_result: z4.string().optional()
 }).passthrough();
 var AdventitiousAgentsSchema = z4.object({
+  id: z4.union([z4.number(), z4.string()]).optional(),
   project_id: z4.union([z4.number(), z4.string()]).optional(),
   category: z4.string().optional(),
-  assay_type: z4.string().optional(),
-  calculation_method: z4.string().optional(),
-  sample_details: SampleDetailsSchema.optional(),
-  assay_configuration: z4.array(AssayConfigurationItemSchema).optional(),
-  samples: z4.array(SampleItemSchema).optional(),
-  results: z4.array(ResultItemSchema).optional(),
-  summary: SummarySchema.optional(),
-  graphs: z4.any().optional(),
-  message: z4.string().optional(),
-  success: z4.boolean().optional(),
+  sample_id: z4.string().optional(),
+  sample_type: z4.string().optional(),
+  extraction_method: z4.string().optional(),
+  assay: z4.string().optional(),
+  cutoff: z4.union([z4.number(), z4.string(), z4.null()]).optional(),
+  result: z4.string().optional(),
+  detected_targets: z4.array(z4.any()).optional(),
+  invalid_targets: z4.array(z4.any()).optional(),
+  targets: z4.array(TargetItemSchema).optional(),
   status: z4.string().optional(),
   is_active: z4.boolean().optional()
 }).passthrough();
@@ -4208,25 +4320,48 @@ var service_default6 = MycoplasmaTestingService;
 // apps/backend_service/src/controllers/safety_assessment/mycoplasma_testing/handler.ts
 var newService6 = new service_default6();
 var jsonWebToken6 = new JsonWebToken();
-var normalizeMycoplasmaPayload = (data) => {
-  if (data?.results && Array.isArray(data.results)) {
-    data.results = data.results.map((res) => {
-      if (res) {
-        if (res.negative_control_ct !== void 0 && res.negative_control === void 0) {
-          res.negative_control = res.negative_control_ct;
-        }
-        if (res.negative_control !== void 0 && res.negative_control_ct === void 0) {
-          if (typeof res.negative_control === "number") {
-            res.negative_control_ct = res.negative_control;
-          } else if (typeof res.negative_control === "string" && !isNaN(Number(res.negative_control))) {
-            res.negative_control_ct = Number(res.negative_control);
-          } else if (typeof res.negative_control === "string" && res.negative_control_status === void 0) {
-            res.negative_control_status = res.negative_control;
-          }
-        }
-      }
-      return res;
-    });
+var normalizeMycoplasmaPayload = (data, query) => {
+  if (!data || typeof data !== "object") {
+    data = {};
+  }
+  if (data.data && typeof data.data === "object" && !Array.isArray(data.data)) {
+    data = {
+      ...data.data,
+      ...data
+    };
+    delete data.data;
+  }
+  if ((data.project_id === void 0 || data.project_id === null || data.project_id === "") && query?.project_id) {
+    data.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
+  }
+  if (data.project_id !== void 0 && data.project_id !== null && !isNaN(Number(data.project_id))) {
+    data.project_id = Number(data.project_id);
+  }
+  if (!data.category && query?.category) {
+    data.category = query.category;
+  }
+  if (!data.category) {
+    data.category = "safety_assessment";
+  }
+  if (data.replicates && Array.isArray(data.replicates)) {
+    data.replicates = data.replicates.map((rep) => ({
+      replicate: rep.replicate || rep.name,
+      target_ct: rep.target_ct !== void 0 ? rep.target_ct : null,
+      positive_control_ct: rep.positive_control_ct !== void 0 ? rep.positive_control_ct : null,
+      negative_control_ct: rep.negative_control_ct !== void 0 ? rep.negative_control_ct : null,
+      result: rep.result || "Not detected"
+    }));
+  } else {
+    data.replicates = [];
+  }
+  if (data.internal_control_ct === void 0) {
+    data.internal_control_ct = null;
+  }
+  if (!data.warnings || !Array.isArray(data.warnings)) {
+    data.warnings = [];
+  }
+  if (!data.status) {
+    data.status = "completed";
   }
   return data;
 };
@@ -4234,7 +4369,7 @@ var Handler6 = class {
   async create(req, res, next) {
     try {
       let { body, headers, query } = req;
-      body = normalizeMycoplasmaPayload(body);
+      body = normalizeMycoplasmaPayload(body, query);
       if (headers?.authorization) {
         let token = headers.authorization.split(" ")[1];
         if (token) {
@@ -4261,30 +4396,30 @@ var Handler6 = class {
   }
   async upsert(req, res, next) {
     try {
-      let { body } = req;
-      body = normalizeMycoplasmaPayload(body);
+      let { body, query } = req;
+      body = normalizeMycoplasmaPayload(body, query);
       body.updatedAt = /* @__PURE__ */ new Date();
-      let query = {};
+      let filterQuery = {};
       if (body?.id) {
-        query.id = body.id;
+        filterQuery.id = body.id;
       } else if (body?.category && body?.project_id) {
-        query = {
+        filterQuery = {
           "$and": [
             { "category": body?.category },
             { "project_id": body?.project_id }
           ]
         };
       } else if (body?.project_id) {
-        query = {
+        filterQuery = {
           "$and": [
             { "category": body?.category || "safety_assessment" },
             { "project_id": body?.project_id }
           ]
         };
       } else {
-        query = { "category": body?.category || "safety_assessment" };
+        filterQuery = { "category": body?.category || "safety_assessment" };
       }
-      let resp = await newService6.upsert(query, body);
+      let resp = await newService6.upsert(filterQuery, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "MycoplasmaTesting Upserted Successfully"));
     } catch (err) {
       next(err);
@@ -4292,13 +4427,14 @@ var Handler6 = class {
   }
   async update(req, res, next) {
     try {
-      let { body, params } = req;
-      body = normalizeMycoplasmaPayload(body);
+      let { body, params, query } = req;
+      body = normalizeMycoplasmaPayload(body, query);
       body.updatedAt = /* @__PURE__ */ new Date();
-      let query = {
-        "id": params?.id
+      const targetId = params?.id !== void 0 ? !isNaN(Number(params.id)) ? Number(params.id) : params.id : body?.id !== void 0 ? !isNaN(Number(body.id)) ? Number(body.id) : body.id : void 0;
+      let filterQuery = {
+        "id": targetId
       };
-      let resp = await newService6.update(query, body);
+      let resp = await newService6.update(filterQuery, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "MycoplasmaTesting Updated Successfully"));
     } catch (err) {
       next(err);
@@ -4308,7 +4444,7 @@ var Handler6 = class {
     try {
       let { params } = req;
       let query = {
-        "id": params?.id
+        "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
       };
       let resp = await newService6.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "MycoplasmaTesting Deleted Successfully"));
@@ -4320,7 +4456,7 @@ var Handler6 = class {
     try {
       let { params } = req;
       let query = {
-        "id": params?.id
+        "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
       };
       let resp = await newService6.get(query);
       if (resp) {
@@ -4352,8 +4488,8 @@ var Handler6 = class {
       if (!(typeof query?.status === "undefined")) {
         filterQuery.status = query?.status;
       }
-      if (!(typeof query?.assay_type === "undefined")) {
-        filterQuery.assay_type = { $regex: query?.assay_type, $options: "i" };
+      if (!(typeof query?.sample_id === "undefined")) {
+        filterQuery.sample_id = query?.sample_id;
       }
       let sort = { "createdAt": -1 };
       let per_page = parseInt(query?.per_page) || -1;
@@ -4374,59 +4510,23 @@ var handler_default6 = Handler6;
 
 // apps/backend_service/src/controllers/safety_assessment/mycoplasma_testing/validation.ts
 import { z as z6 } from "zod";
-var AssayRulesSchema = z6.object({
-  cutoff: z6.number().nullable().optional(),
-  borderline: z6.number().nullable().optional(),
-  borderline_lower_limit: z6.number().nullable().optional(),
-  max_ct: z6.number().nullable().optional(),
-  internal_control_min: z6.number().nullable().optional(),
-  internal_control_max: z6.number().nullable().optional(),
-  positive_control_requirement: z6.string().nullable().optional(),
-  negative_control_requirement: z6.string().nullable().optional(),
-  extraction_blank_requirement: z6.string().nullable().optional()
-}).passthrough();
-var MycoplasmaSampleSchema = z6.object({
-  sample_id: z6.string().optional(),
-  target_ct: z6.number().nullable().optional(),
-  internal_control_ct: z6.number().nullable().optional(),
-  positive_control_ct: z6.number().nullable().optional(),
-  negative_control_ct: z6.number().nullable().optional()
-}).passthrough();
-var BorderlineRangeSchema2 = z6.object({
-  lower_inclusive: z6.number().nullable().optional(),
-  upper_exclusive: z6.number().nullable().optional()
-}).passthrough();
-var MycoplasmaResultSchema = z6.object({
-  sample_id: z6.string().optional(),
-  target_ct: z6.number().nullable().optional(),
-  target_ct_status: z6.string().nullable().optional(),
-  internal_control_ct: z6.number().nullable().optional(),
-  internal_control_status: z6.string().nullable().optional(),
-  positive_control_ct: z6.number().nullable().optional(),
-  positive_control_status: z6.string().nullable().optional(),
-  negative_control_ct: z6.number().nullable().optional(),
-  negative_control_status: z6.string().nullable().optional(),
-  negative_control: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
-  extraction_blank: z6.string().nullable().optional(),
-  delta_ct_target_minus_positive_control: z6.number().nullable().optional(),
-  delta_ct_target_minus_negative_control: z6.number().nullable().optional(),
-  cutoff: z6.number().nullable().optional(),
-  borderline_range: BorderlineRangeSchema2.nullable().optional(),
-  screening_result: z6.string().nullable().optional(),
-  interpretation: z6.string().nullable().optional(),
-  qc_status: z6.string().nullable().optional()
+var ReplicateItemSchema = z6.object({
+  replicate: z6.string().optional(),
+  target_ct: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
+  positive_control_ct: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
+  negative_control_ct: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
+  result: z6.string().optional()
 }).passthrough();
 var MycoplasmaTestingSchema = z6.object({
+  id: z6.union([z6.number(), z6.string()]).optional(),
   project_id: z6.union([z6.number(), z6.string()]).optional(),
   category: z6.string().optional(),
-  assay_type: z6.string().optional(),
-  calculation_method: z6.string().optional(),
-  assay_rules: AssayRulesSchema.nullable().optional(),
-  samples: z6.array(MycoplasmaSampleSchema).optional(),
-  results: z6.array(MycoplasmaResultSchema).optional(),
-  graphs: z6.any().optional(),
-  message: z6.string().optional(),
-  success: z6.boolean().optional(),
+  sample_id: z6.string().optional(),
+  result: z6.string().optional(),
+  replicates: z6.array(ReplicateItemSchema).optional(),
+  internal_control_ct: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
+  extraction_blank: z6.string().nullable().optional(),
+  warnings: z6.array(z6.any()).optional(),
   status: z6.string().optional(),
   is_active: z6.boolean().optional()
 }).passthrough();
@@ -4543,21 +4643,25 @@ var Handler7 = class {
       if (body?.data) {
         if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
         if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
+        if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
         if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
         if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
         if (!body.images && body.data.images) body.images = body.data.images;
         if (!body.results && body.data.results) body.results = body.data.results;
         if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
+        if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
         if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
       } else {
         body.data = {
           analysis_type: body.analysis_type,
           patient_id: body.patient_id,
+          calculation_method: body.calculation_method,
           app_inputs: body.app_inputs,
           image_count: body.image_count || body.images?.length,
           images: body.images,
           results: body.results,
           graphs: body.graphs,
+          detected_wound_images: body.detected_wound_images,
           output_images: body.output_images
         };
       }
@@ -4580,12 +4684,27 @@ var Handler7 = class {
       if (body?.data) {
         if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
         if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
+        if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
         if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
         if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
         if (!body.images && body.data.images) body.images = body.data.images;
         if (!body.results && body.data.results) body.results = body.data.results;
         if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
+        if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
         if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
+      } else {
+        body.data = {
+          analysis_type: body.analysis_type,
+          patient_id: body.patient_id,
+          calculation_method: body.calculation_method,
+          app_inputs: body.app_inputs,
+          image_count: body.image_count || body.images?.length,
+          images: body.images,
+          results: body.results,
+          graphs: body.graphs,
+          detected_wound_images: body.detected_wound_images,
+          output_images: body.output_images
+        };
       }
       let query = {};
       if (body?.id) {
@@ -4620,12 +4739,27 @@ var Handler7 = class {
       if (body?.data) {
         if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
         if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
+        if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
         if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
         if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
         if (!body.images && body.data.images) body.images = body.data.images;
         if (!body.results && body.data.results) body.results = body.data.results;
         if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
+        if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
         if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
+      } else {
+        body.data = {
+          analysis_type: body.analysis_type,
+          patient_id: body.patient_id,
+          calculation_method: body.calculation_method,
+          app_inputs: body.app_inputs,
+          image_count: body.image_count || body.images?.length,
+          images: body.images,
+          results: body.results,
+          graphs: body.graphs,
+          detected_wound_images: body.detected_wound_images,
+          output_images: body.output_images
+        };
       }
       let query = {
         "id": params?.id
@@ -4712,11 +4846,13 @@ import { z as z7 } from "zod";
 var ImageItemSchema = z7.object({
   image_id: z7.string().optional(),
   sample_group: z7.string().optional(),
-  time_hours: z7.number().optional(),
+  time_hours: z7.union([z7.number(), z7.array(z7.number()), z7.string()]).optional(),
   filename: z7.string().optional(),
   mime_type: z7.string().optional(),
   encoding: z7.string().optional(),
   image_base64: z7.string().optional(),
+  image_urls: z7.array(z7.string()).optional(),
+  image_url: z7.string().optional(),
   width: z7.number().optional(),
   height: z7.number().optional(),
   detected_format: z7.string().optional()
@@ -4724,11 +4860,13 @@ var ImageItemSchema = z7.object({
 var WoundHealingDataSchema = z7.object({
   analysis_type: z7.string().optional(),
   patient_id: z7.string().optional(),
+  calculation_method: z7.any().optional(),
   app_inputs: z7.any().optional(),
   image_count: z7.number().optional(),
   images: z7.array(ImageItemSchema).optional(),
   results: z7.any().optional(),
   graphs: z7.any().optional(),
+  detected_wound_images: z7.any().optional(),
   output_images: z7.any().optional()
 }).passthrough();
 var MetaSchema = z7.object({
@@ -4742,11 +4880,13 @@ var WoundHealingSchema = z7.object({
   data: WoundHealingDataSchema.optional(),
   analysis_type: z7.string().optional(),
   patient_id: z7.string().optional(),
+  calculation_method: z7.any().optional(),
   app_inputs: z7.any().optional(),
   image_count: z7.number().optional(),
   images: z7.array(ImageItemSchema).optional(),
   results: z7.any().optional(),
   graphs: z7.any().optional(),
+  detected_wound_images: z7.any().optional(),
   output_images: z7.any().optional(),
   message: z7.string().optional(),
   success: z7.boolean().optional(),
@@ -4788,7 +4928,7 @@ var BarrierIntegrityService = class {
   }
   async upsert(query, data) {
     try {
-      return await upsertDocument(BarrierIntegrity, query, data);
+      return await UpsertBarrierIntegrity(query, data);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
@@ -4832,18 +4972,56 @@ var service_default8 = BarrierIntegrityService;
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/handler.ts
 var newService8 = new service_default8();
 var jsonWebToken8 = new JsonWebToken();
+function normalizePayload3(body, query) {
+  if (!body || typeof body !== "object") {
+    body = {};
+  }
+  if (body.data && typeof body.data === "object" && !Array.isArray(body.data)) {
+    body = {
+      ...body.data,
+      ...body,
+      data: body.data
+    };
+  }
+  if ((body.project_id === void 0 || body.project_id === null || body.project_id === "") && query?.project_id) {
+    body.project_id = query.project_id;
+  }
+  if (body.project_id !== void 0 && body.project_id !== null && !isNaN(Number(body.project_id))) {
+    body.project_id = Number(body.project_id);
+  }
+  if (body.id !== void 0 && body.id !== null && !isNaN(Number(body.id))) {
+    body.id = Number(body.id);
+  }
+  if (!body.category) {
+    body.category = "efficacy_assessment";
+  }
+  if (body.status === void 0) {
+    body.status = "completed";
+  }
+  if (body.is_active === void 0) {
+    body.is_active = true;
+  }
+  return body;
+}
 var Handler8 = class {
   async create(req, res, next) {
     try {
-      let { body, headers } = req;
+      let { body, headers, query } = req;
+      let decoded = {};
       if (headers?.authorization) {
         let token = headers.authorization.split(" ")[1];
         if (token) {
-          let decoded = await jsonWebToken8.verify(token);
-          body.created_by_id = decoded?.ID;
+          try {
+            decoded = await jsonWebToken8.verify(token);
+          } catch {
+          }
         }
       }
+      body = normalizePayload3(body, query);
       body.is_active = true;
+      if (decoded?.ID) {
+        body.created_by_id = decoded?.ID;
+      }
       body.createdAt = /* @__PURE__ */ new Date();
       let resp = await newService8.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Created Successfully"));
@@ -4853,22 +5031,36 @@ var Handler8 = class {
   }
   async upsert(req, res, next) {
     try {
-      let { body } = req;
+      let { body, headers, query: reqQuery } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken8.verify(token);
+          } catch {
+          }
+        }
+      }
+      body = normalizePayload3(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
+      if (decoded?.ID) {
+        body.updated_by_id = decoded?.ID;
+      }
       let query = {};
-      if (body?.id) {
-        query.id = body.id;
-      } else if (body?.category && body?.project_id) {
+      if (body?.id !== void 0 && !isNaN(Number(body.id))) {
+        query = { id: Number(body.id) };
+      } else if (body?.project_id !== void 0 && body?.category) {
         query = {
-          "$and": [
-            { "category": body?.category },
-            { "project_id": body?.project_id }
+          $and: [
+            { project_id: Number(body.project_id) },
+            { category: body.category }
           ]
         };
-      } else if (body?.project_id) {
-        query = { "project_id": body?.project_id };
+      } else if (body?.project_id !== void 0) {
+        query = { project_id: Number(body.project_id) };
       } else {
-        query = { "category": body?.category || "efficacy_assessment" };
+        query = { category: body?.category || "efficacy_assessment" };
       }
       let resp = await newService8.upsert(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Upserted Successfully"));
@@ -4878,11 +5070,21 @@ var Handler8 = class {
   }
   async update(req, res, next) {
     try {
-      let { body, params } = req;
+      let { body, params, query: reqQuery } = req;
+      body = normalizePayload3(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService8.update(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Updated Successfully"));
     } catch (err) {
@@ -4892,9 +5094,18 @@ var Handler8 = class {
   async delete(req, res, next) {
     try {
       let { params } = req;
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService8.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Deleted Successfully"));
     } catch (err) {
@@ -4904,9 +5115,18 @@ var Handler8 = class {
   async get(req, res, next) {
     try {
       let { params } = req;
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService8.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Retrieved Successfully"));
@@ -4956,41 +5176,36 @@ var handler_default8 = Handler8;
 
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/validation.ts
 import { z as z8 } from "zod";
-var FormulasSchema = z8.object({
-  mean: z8.string().optional(),
-  sd: z8.string().optional(),
-  percent_integrity: z8.string().optional(),
-  percent_barrier_restoration: z8.string().optional()
+var BlankResistanceSchema = z8.object({
+  values: z8.array(z8.number()).optional(),
+  mean: z8.number().optional()
 }).passthrough();
-var BarrierResultSchema = z8.object({
-  component_name: z8.string().optional(),
-  group: z8.string().optional(),
-  teer: z8.array(z8.number()).optional(),
-  n: z8.number().optional(),
-  mean: z8.number().optional(),
-  sd: z8.number().optional(),
-  percent_integrity: z8.union([z8.number(), z8.null()]).optional(),
-  percent_barrier_restoration: z8.union([z8.number(), z8.null()]).optional()
+var BarrierResultItemSchema = z8.object({
+  sample_name: z8.string().optional(),
+  avg: z8.number().optional(),
+  std: z8.number().optional(),
+  sem: z8.number().optional(),
+  n: z8.number().optional()
 }).passthrough();
 var BarrierIntegritySchema = z8.object({
+  id: z8.union([z8.number(), z8.string()]).optional(),
   project_id: z8.union([z8.number(), z8.string()]).optional(),
   category: z8.string().optional().default("efficacy_assessment"),
-  assay_type: z8.string().optional(),
-  formulas: FormulasSchema.optional(),
-  healthy_mean_teer: z8.union([z8.number(), z8.null()]).optional(),
-  disease_mean_teer: z8.union([z8.number(), z8.null()]).optional(),
-  results: z8.array(BarrierResultSchema).optional(),
-  warnings: z8.array(z8.any()).optional(),
-  graphs: z8.object({}).passthrough().optional(),
-  data: z8.any().optional(),
-  meta: z8.any().optional(),
-  message: z8.string().optional(),
-  success: z8.boolean().optional(),
+  calculation_method: z8.string().optional(),
+  membrane_area: z8.number().optional(),
+  blank_resistance: BlankResistanceSchema.optional(),
+  groups: z8.array(z8.string()).optional(),
+  raw_resistance: z8.record(z8.string(), z8.any()).optional(),
+  sample_minus_blank: z8.record(z8.string(), z8.any()).optional(),
+  teer_values: z8.record(z8.string(), z8.any()).optional(),
+  results: z8.array(BarrierResultItemSchema).optional(),
+  graphs: z8.record(z8.string(), z8.any()).optional(),
   status: z8.string().optional(),
   is_active: z8.boolean().optional()
 }).passthrough();
 function validateBarrierIntegrity(req, res, next) {
-  const result = BarrierIntegritySchema.safeParse(req.body);
+  let payloadToValidate = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) && !req.body.calculation_method && !req.body.blank_resistance ? { ...req.body.data, ...req.body } : req.body;
+  const result = BarrierIntegritySchema.safeParse(payloadToValidate);
   if (!result.success) {
     const issues = result?.error?.issues || [];
     return res.status(500).json(apiResponse.FAILURE_RESP({}, issues, "Validation Failed"));
@@ -5244,63 +5459,8 @@ import express13 from "express";
 // apps/backend_service/src/controllers/file_upload/service.ts
 import fs2 from "node:fs";
 import path3 from "node:path";
-
-// apps/backend_service/src/config/env.ts
-import dotenv from "dotenv";
-import path2 from "node:path";
-import fs from "node:fs";
-var envPath = path2.resolve(process.cwd(), ".env");
-if (fs.existsSync(envPath)) {
-  dotenv.config({ path: envPath });
-} else {
-  dotenv.config();
-}
-var currentServiceName = process.env.SERVICE_NAME || "backend_service";
-var backendServicePort = parseInt(
-  process.env.BACKEND_SERVICE_PORT || process.env.PORT || "3001",
-  10
-);
-var GlobalEnv = {
-  SERVICE_NAME: currentServiceName,
-  PORT: backendServicePort,
-  // Common configurations (outside)
-  DB_CONNECTION_STRING: process.env.DB_CONNECTION_STRING || "mongodb+srv://oct_admin:transcell@oct.dmlydcw.mongodb.net/oct",
-  JWT_SECRET: process.env.JWT_SECRET || "yNVrBBM+oAOWOEcXPFjJuvXXpUq/4XR1KuSGX/i+slF+oE/geu2uW25PXjfWS9pwjmTry3WXn7q0DH7I+vNSjw==",
-  EXPIRY_TIME: process.env.EXPIRY_TIME || "3d",
-  SSO_ENCRYPTION_KEY: process.env.SSO_ENCRYPTION_KEY || "0123456789abcdxy0123456789abcdxy",
-  OTP_EXPIRY_MINUTES: parseInt(process.env.OTP_EXPIRY_MINUTES || "10", 10),
-  DEFAULT_OTP: process.env.DEFAULT_OTP || "888999",
-  B2_ENDPOINT: process.env.B2_ENDPOINT || "https://s3.us-east-005.backblazeb2.com",
-  B2_KEY_ID: process.env.B2_KEY_ID || process.env.B2_ACCESS_KEY_ID || "0055e2e57684ed60000000001",
-  B2_APPLICATION_KEY: process.env.B2_APPLICATION_KEY || process.env.B2_SECRET_ACCESS_KEY || "K005GRuQEdbOc6gpS1jD3BLZoCF8leQ",
-  B2_REGION: process.env.B2_REGION || "us-east-005",
-  B2_BUCKET: process.env.B2_BUCKET || "transcell",
-  ENV_API_URL: process.env.ENV_API_URL || "",
-  // Object for each microservice with its own port
-  SERVICES: {
-    backend_service: {
-      PORT: backendServicePort,
-      SERVICE_NAME: "backend_service"
-    }
-  }
-};
-function setEnv(env_data) {
-  const mergedServices = {
-    ...GlobalEnv.SERVICES,
-    ...env_data.SERVICES || {}
-  };
-  const serviceName = env_data.SERVICE_NAME || GlobalEnv.SERVICE_NAME || "backend_service";
-  const serviceConfig = mergedServices[serviceName];
-  const resolvedPort = serviceConfig?.PORT || env_data.PORT || GlobalEnv.PORT;
-  GlobalEnv = {
-    ...GlobalEnv,
-    ...env_data,
-    PORT: resolvedPort,
-    SERVICES: mergedServices
-  };
-}
-
-// apps/backend_service/src/controllers/file_upload/service.ts
+import crypto2 from "node:crypto";
+import { Storage } from "@google-cloud/storage";
 var IMAGE_EXTENSIONS = /* @__PURE__ */ new Set([
   ".png",
   ".jpg",
@@ -5551,6 +5711,174 @@ var FileUploadService = class {
     }
   }
   /**
+   * Upload a folder containing multiple images/files to Google Cloud Storage (GCP):
+   * Supports local directory scanning, multipart files, or array of files/images.
+   * Uploads each file to GCP and returns public URLs.
+   */
+  async gcpUploadFolder(options) {
+    try {
+      const {
+        files,
+        folderPath,
+        folder = "wound_healing",
+        bucket: customBucket,
+        includeBase64 = false,
+        outputJsonPath = path3.resolve(process.cwd(), "docs", "uploaded_files_gcp.json")
+      } = options;
+      const targetModule = options.module || folder;
+      const cleanModule = targetModule ? String(targetModule).replace(/^\/+|\/+$/g, "") : "";
+      const BUCKET_NAME = customBucket || `${GlobalEnv.BUCKET_NAME || process.env.BUCKET_NAME || ""}`;
+      const BUCKET_ACCESS_URL = `${GlobalEnv.BUCKET_ACCESS_URL || process.env.BUCKET_ACCESS_URL || ""}`;
+      const baseUrl = BUCKET_ACCESS_URL.endsWith("/") ? BUCKET_ACCESS_URL : `${BUCKET_ACCESS_URL}/`;
+      const storage = new Storage({
+        projectId: GlobalEnv?.BUCKET_CREDENTIALS?.project_id,
+        credentials: GlobalEnv?.BUCKET_CREDENTIALS
+      });
+      const bucket = storage.bucket(BUCKET_NAME);
+      const itemsToProcess = [];
+      if (folderPath && typeof folderPath === "string") {
+        const resolvedPath = path3.resolve(folderPath);
+        console.log(`
+\u{1F50D} [GCP Folder Upload] Scanning directory: "${resolvedPath}"`);
+        if (!fs2.existsSync(resolvedPath)) {
+          throw new Error(`Directory not found on server: ${folderPath}`);
+        }
+        const stat = fs2.statSync(resolvedPath);
+        if (!stat.isDirectory()) {
+          throw new Error(`Path is not a directory: ${folderPath}`);
+        }
+        const dirEntries = fs2.readdirSync(resolvedPath);
+        for (const entry of dirEntries) {
+          const fullPath = path3.join(resolvedPath, entry);
+          try {
+            const fileStat = fs2.statSync(fullPath);
+            if (fileStat.isFile() && isImageFilename(entry)) {
+              const buffer = fs2.readFileSync(fullPath);
+              itemsToProcess.push({
+                filename: entry,
+                buffer,
+                mimeType: getMimeTypeFromFilename(entry),
+                size: buffer.length
+              });
+            }
+          } catch (readErr) {
+            console.warn(`Could not read file ${fullPath}:`, readErr);
+          }
+        }
+      }
+      if (files && Array.isArray(files)) {
+        for (const f of files) {
+          const originalName = f.originalname || f.filename || "image.png";
+          const rawBase64 = f.file_base64 || f.fileBase64;
+          const buffer = f.buffer;
+          const mimeType = f.mimetype || f.mimeType || getMimeTypeFromFilename(originalName);
+          itemsToProcess.push({
+            filename: originalName,
+            buffer,
+            fileBase64: rawBase64,
+            mimeType,
+            size: buffer ? buffer.length : f.size || 0
+          });
+        }
+      }
+      if (itemsToProcess.length === 0) {
+        throw new Error("No valid image files found to upload.");
+      }
+      const outputDir = path3.dirname(outputJsonPath);
+      if (!fs2.existsSync(outputDir)) {
+        fs2.mkdirSync(outputDir, { recursive: true });
+      }
+      fs2.writeFileSync(outputJsonPath, JSON.stringify([], null, 2), "utf-8");
+      console.log(`
+========================================================`);
+      console.log(`\u{1F680} [GCP Folder Upload] Found ${itemsToProcess.length} images to process`);
+      console.log(`\u{1F4C1} Target GCP Module/Folder: "${cleanModule}"`);
+      console.log(`\u{1FAA3} Target GCP Bucket       : "${BUCKET_NAME}"`);
+      console.log(`\u{1F4DD} Output JSON File        : ${outputJsonPath}`);
+      console.log(`========================================================`);
+      const results = [];
+      let uploadedCount = 0;
+      let failedCount = 0;
+      for (let i = 0; i < itemsToProcess.length; i++) {
+        const item = itemsToProcess[i];
+        const indexTag = `[${i + 1}/${itemsToProcess.length}]`;
+        console.log(`
+\u27A1\uFE0F  ${indexTag} Processing: "${item.filename}"`);
+        try {
+          let base64String = item.fileBase64;
+          let itemBuffer = item.buffer;
+          if (!itemBuffer && base64String) {
+            const clean = base64String.replace(/^data:[^;]+;base64,/, "");
+            itemBuffer = Buffer.from(clean, "base64");
+          } else if (itemBuffer && includeBase64 && !base64String) {
+            base64String = itemBuffer.toString("base64");
+          }
+          if (!itemBuffer) {
+            throw new Error(`Unable to obtain buffer/data for ${item.filename}`);
+          }
+          const ext = path3.extname(item.filename).toLowerCase();
+          const uniqueId = crypto2.randomUUID();
+          const objectPath = cleanModule ? `${cleanModule}/file-${uniqueId}${ext}` : `file-${uniqueId}${ext}`;
+          const file = bucket.file(objectPath);
+          const mimeType = item.mimeType || getMimeTypeFromFilename(item.filename);
+          console.log(`   \u2601\uFE0F  ${indexTag} Uploading "${item.filename}" to GCP Storage (${objectPath})...`);
+          await file.save(itemBuffer, {
+            resumable: false,
+            contentType: mimeType
+          });
+          const fileUrl = `${baseUrl}${objectPath}`;
+          uploadedCount++;
+          const itemResult = {
+            filename: item.filename,
+            object_key: objectPath,
+            file_url: fileUrl,
+            mime_type: mimeType,
+            size: itemBuffer.length,
+            success: true
+          };
+          if (includeBase64 && base64String) {
+            itemResult.file_base64 = base64String;
+          }
+          results.push(itemResult);
+          fs2.writeFileSync(outputJsonPath, JSON.stringify(results, null, 2), "utf-8");
+          console.log(`   \u2705 ${indexTag} Uploaded successfully to GCP!`);
+          console.log(`      \u{1F511} Object Key: ${objectPath}`);
+          console.log(`      \u{1F517} File URL  : ${fileUrl}`);
+        } catch (itemErr) {
+          failedCount++;
+          console.error(`   \u274C ${indexTag} Upload failed for "${item.filename}":`, itemErr?.message || itemErr);
+          const failedItem = {
+            filename: item.filename,
+            size: item.size || 0,
+            success: false,
+            error: itemErr?.message || String(itemErr)
+          };
+          results.push(failedItem);
+          fs2.writeFileSync(outputJsonPath, JSON.stringify(results, null, 2), "utf-8");
+        }
+      }
+      console.log(`
+========================================================`);
+      console.log(`\u{1F3C1} [GCP Folder Upload] Summary:`);
+      console.log(`   \u2705 Uploaded : ${uploadedCount}/${itemsToProcess.length}`);
+      console.log(`   \u274C Failed   : ${failedCount}/${itemsToProcess.length}`);
+      console.log(`   \u{1F4C4} JSON File: ${outputJsonPath}`);
+      console.log(`========================================================
+`);
+      return {
+        folder: cleanModule,
+        total_files: itemsToProcess.length,
+        uploaded_count: uploadedCount,
+        failed_count: failedCount,
+        json_file: outputJsonPath,
+        files: results
+      };
+    } catch (err) {
+      console.error("FileUploadService.gcpUploadFolder error ====>", err);
+      throw err;
+    }
+  }
+  /**
    * Get a presigned download URL for an existing file
    */
   async getPresignedDownloadUrl(objectKey, expiresIn = 3600, bucket) {
@@ -5693,6 +6021,17 @@ var FileUploadService = class {
     }
   }
   /**
+   * Standard list file records with pagination and filters (without URL refresh logic)
+   */
+  async list(query, per_page = 20, page_no = 1, sort = { createdAt: -1 }) {
+    try {
+      return await ListFileUpload(query, per_page, page_no, sort);
+    } catch (err) {
+      console.error("FileUploadService.list error ====>", err);
+      throw err;
+    }
+  }
+  /**
    * List file records with pagination and filters, auto-refreshing URLs if expiring within 1 hour
    */
   async listRecords(query, per_page, page_no, sort) {
@@ -5741,6 +6080,179 @@ var FileUploadService = class {
       console.error("FileUploadService.upsertRecord error ====>", err);
       throw err;
     }
+  }
+  /**
+   * Upload base64 encoded file to Google Cloud Storage (GCP)
+   * Compatible with specification in docs/klwer.txt
+   */
+  async file_upload(body) {
+    try {
+      const module = body?.module ? String(body.module).replace(/^\/+|\/+$/g, "") : "";
+      const base64_data = body?.base64_data || body?.base64Data || body?.file_base64 || body?.fileBase64 || "";
+      let extension = body?.extension || "";
+      if (extension && !extension.startsWith(".")) {
+        extension = `.${extension}`;
+      }
+      const BUCKET_NAME = `${GlobalEnv.BUCKET_NAME || process.env.BUCKET_NAME || ""}`;
+      const BUCKET_ACCESS_URL = `${GlobalEnv.BUCKET_ACCESS_URL || process.env.BUCKET_ACCESS_URL || ""}`;
+      const uniqueId = crypto2.randomUUID();
+      const storage = new Storage({
+        projectId: GlobalEnv?.BUCKET_CREDENTIALS?.project_id,
+        credentials: GlobalEnv?.BUCKET_CREDENTIALS
+      });
+      const bucket = storage.bucket(BUCKET_NAME);
+      const objectPath = module ? `${module}/file-${uniqueId}${extension}` : `file-${uniqueId}${extension}`;
+      const file = bucket.file(objectPath);
+      const cleanBase64 = base64_data.replace(/^data:[^;]+;base64,/, "");
+      const buffer = Buffer.from(cleanBase64, "base64");
+      await file.save(buffer, {
+        resumable: false,
+        contentType: body?.mime_type || body?.mimeType || (extension ? `image/${extension.replace(".", "")}` : void 0)
+      });
+      const baseUrl = BUCKET_ACCESS_URL.endsWith("/") ? BUCKET_ACCESS_URL : `${BUCKET_ACCESS_URL}/`;
+      const link = `${baseUrl}${objectPath}`;
+      const resp = {
+        status_code: 200,
+        details: { data: link },
+        object_key: objectPath,
+        bucket: BUCKET_NAME,
+        file_url: link,
+        size: buffer.length
+      };
+      return resp;
+    } catch (err) {
+      console.error("FileUploadService.file_upload GCP Error ======================", err);
+      throw err;
+    }
+  }
+  /**
+   * Alias for file_upload
+   */
+  async gcpFileUpload(body) {
+    return await this.file_upload(body);
+  }
+  /**
+   * Delete file or entire folder from Google Cloud Storage (GCP)
+   * Supports:
+   * - folder / folder_name / module (e.g. 'wound_healing' or 'oct/wound_healing') -> deletes whole folder
+   * - object_key ending with '/' or matching folder prefix -> deletes whole folder
+   * - object_key of a single file -> deletes single file
+   * - file_url -> extracts key/prefix and deletes
+   */
+  async deleteGcpFile(params) {
+    try {
+      const BUCKET_NAME = params.bucket || `${GlobalEnv.BUCKET_NAME || process.env.BUCKET_NAME || ""}`;
+      const BUCKET_ACCESS_URL = `${GlobalEnv.BUCKET_ACCESS_URL || process.env.BUCKET_ACCESS_URL || ""}`;
+      const storage = new Storage({
+        projectId: GlobalEnv?.BUCKET_CREDENTIALS?.project_id,
+        credentials: GlobalEnv?.BUCKET_CREDENTIALS
+      });
+      const bucket = storage.bucket(BUCKET_NAME);
+      const folderParam = params.folder || params.folder_name || params.module;
+      let objectKey = params.object_key;
+      if (!objectKey && !folderParam && params.file_url) {
+        const url = params.file_url.trim();
+        if (BUCKET_ACCESS_URL && url.startsWith(BUCKET_ACCESS_URL)) {
+          objectKey = url.substring(BUCKET_ACCESS_URL.length).replace(/^\/+/, "");
+        } else if (url.includes(BUCKET_NAME)) {
+          const parts = url.split(BUCKET_NAME);
+          if (parts.length > 1) {
+            objectKey = parts[1].replace(/^\/+/, "");
+          }
+        } else {
+          try {
+            const parsedUrl = new URL(url);
+            const pathParts = parsedUrl.pathname.replace(/^\/+/, "").split("/");
+            if (pathParts[0] === BUCKET_NAME) {
+              pathParts.shift();
+            }
+            objectKey = pathParts.join("/");
+          } catch {
+            objectKey = url;
+          }
+        }
+      }
+      if (objectKey) {
+        objectKey = objectKey.split("?")[0].split("#")[0].replace(/^\/+/, "");
+        try {
+          objectKey = decodeURIComponent(objectKey);
+        } catch {
+        }
+      }
+      const isExplicitFolder = !!folderParam || objectKey && objectKey.endsWith("/");
+      if (isExplicitFolder) {
+        let folderPrefix2 = (folderParam || objectKey || "").replace(/^\/+|\/+$/g, "");
+        folderPrefix2 = `${folderPrefix2}/`;
+        const [files] = await bucket.getFiles({ prefix: folderPrefix2 });
+        if (!files || files.length === 0) {
+          return {
+            success: false,
+            status_code: 404,
+            message: `No files found in folder '${folderPrefix2}' in GCP bucket '${BUCKET_NAME}'`,
+            folder: folderPrefix2,
+            deleted_count: 0,
+            bucket: BUCKET_NAME
+          };
+        }
+        const deletedKeys = files.map((f) => f.name);
+        await bucket.deleteFiles({ prefix: folderPrefix2, force: true });
+        return {
+          success: true,
+          status_code: 200,
+          message: `Folder '${folderPrefix2}' and all its ${deletedKeys.length} file(s) deleted successfully from GCP`,
+          folder: folderPrefix2,
+          deleted_count: deletedKeys.length,
+          deleted_files: deletedKeys,
+          bucket: BUCKET_NAME
+        };
+      }
+      if (!objectKey) {
+        throw new Error("folder, object_key, or file_url is required to delete from GCP");
+      }
+      const file = bucket.file(objectKey);
+      const [exists] = await file.exists();
+      if (exists) {
+        await file.delete();
+        return {
+          success: true,
+          status_code: 200,
+          message: "File deleted successfully from GCP",
+          object_key: objectKey,
+          bucket: BUCKET_NAME
+        };
+      }
+      const folderPrefix = `${objectKey}/`;
+      const [folderFiles] = await bucket.getFiles({ prefix: folderPrefix });
+      if (folderFiles && folderFiles.length > 0) {
+        const deletedKeys = folderFiles.map((f) => f.name);
+        await bucket.deleteFiles({ prefix: folderPrefix, force: true });
+        return {
+          success: true,
+          status_code: 200,
+          message: `Folder '${folderPrefix}' and all its ${deletedKeys.length} file(s) deleted successfully from GCP`,
+          folder: folderPrefix,
+          deleted_count: deletedKeys.length,
+          deleted_files: deletedKeys,
+          bucket: BUCKET_NAME
+        };
+      }
+      return {
+        success: false,
+        status_code: 404,
+        message: `File or folder '${objectKey}' not found in GCP bucket '${BUCKET_NAME}'`,
+        object_key: objectKey,
+        bucket: BUCKET_NAME
+      };
+    } catch (err) {
+      console.error("FileUploadService.deleteGcpFile GCP Error ======================", err);
+      throw err;
+    }
+  }
+  /**
+   * Alias for deleteGcpFile
+   */
+  async delete_file(params) {
+    return await this.deleteGcpFile(params);
   }
 };
 var service_default10 = FileUploadService;
@@ -5815,6 +6327,40 @@ var Handler10 = class {
         apiResponse.SUCCESS_RESP(
           resp,
           `Folder upload completed: ${resp.uploaded_count} of ${resp.total_files} images converted to Base64 and uploaded to Backblaze B2 successfully`
+        )
+      );
+    } catch (err) {
+      next(err);
+    }
+  }
+  /**
+   * Upload a folder containing multiple images / files to Google Cloud Storage (GCP):
+   * Uploads each image one by one to GCP and returns the public file URLs.
+   */
+  async gcpUploadFolder(req, res, next) {
+    try {
+      const files = req.files;
+      const body = req.body || {};
+      const query = req.query || {};
+      const folder = body.folder || query.folder || body.module || query.module || "wound_healing";
+      const folderPath = body.folder_path || body.folderPath || query.folder_path || query.folderPath;
+      const bucket = body.bucket || query.bucket;
+      const includeBase64 = body.include_base64 === true || body.include_base64 === "true" || query.include_base64 === "true";
+      const outputJsonPath = body.output_json_path || body.outputJsonPath || query.output_json_path || query.outputJsonPath;
+      const bodyFiles = body.files || body.images;
+      const resp = await newService10.gcpUploadFolder({
+        files: files && files.length > 0 ? files : bodyFiles,
+        folderPath,
+        folder,
+        module: folder,
+        bucket,
+        includeBase64,
+        outputJsonPath
+      });
+      return res.status(200).json(
+        apiResponse.SUCCESS_RESP(
+          resp,
+          `GCP Folder upload completed: ${resp.uploaded_count} of ${resp.total_files} files uploaded to Google Cloud Storage successfully`
         )
       );
     } catch (err) {
@@ -6094,7 +6640,7 @@ var Handler10 = class {
         const order = queryParams.sort_order === "asc" || queryParams.order === "asc" ? 1 : -1;
         sort[queryParams.sort_by] = order;
       }
-      const result = await newService10.listRecords(mongoQuery, perPage, pageNo, sort);
+      const result = await newService10.list(mongoQuery, perPage, pageNo, sort);
       return res.status(200).json(
         apiResponse.SUCCESS_RESP(result, "File records fetched successfully")
       );
@@ -6183,6 +6729,90 @@ var Handler10 = class {
     } catch (err) {
       next(err);
     }
+  }
+  /**
+   * Upload single Base64 file to Google Cloud Storage (GCP)
+   * Matches the specification in docs/klwer.txt
+   */
+  async file_upload(req, res, next) {
+    try {
+      const { filetype = "", module = "", base64_data = "", extension = "" } = req.body;
+      try {
+        const fileupload_data = {
+          filetype,
+          module,
+          base64_data,
+          extension,
+          ...req.body
+        };
+        const rp = await newService10.file_upload(fileupload_data);
+        return res.status(200).json({
+          "meta": {
+            "status": true,
+            "message": "link created successfully"
+          },
+          "data": {
+            "link": rp.details.data
+          }
+        });
+      } catch (err) {
+        return res.status(400).json(apiResponse.FAILURE_RESP({}, {
+          name: "Error occurred during file upload",
+          message: err?.message || err
+        }, "Error occurred during file upload"));
+      }
+    } catch (err) {
+      next(err);
+    }
+  }
+  /**
+   * Alias for file_upload
+   */
+  async gcpFileUpload(req, res, next) {
+    return await this.file_upload(req, res, next);
+  }
+  /**
+   * Delete file or entire folder from Google Cloud Storage (GCP)
+   * Supports passing folder, folder_name, module, object_key, or file_url in body or query
+   */
+  async deleteGcpFile(req, res, next) {
+    try {
+      const object_key = req.body?.object_key || req.body?.objectKey || req.query?.object_key || req.query?.objectKey || req.params?.key;
+      const file_url = req.body?.file_url || req.body?.fileUrl || req.body?.url || req.query?.file_url || req.query?.fileUrl || req.query?.url;
+      const folder = req.body?.folder || req.body?.folder_name || req.body?.folderName || req.body?.module || req.query?.folder || req.query?.folder_name || req.query?.module;
+      const bucket = req.body?.bucket || req.query?.bucket;
+      const resp = await newService10.deleteGcpFile({
+        object_key,
+        file_url,
+        folder,
+        bucket
+      });
+      if (!resp.success && resp.status_code === 404) {
+        return res.status(404).json(
+          apiResponse.FAILURE_RESP({}, {
+            name: "NotFound",
+            message: resp.message
+          }, resp.message)
+        );
+      }
+      return res.status(200).json(
+        apiResponse.SUCCESS_RESP(resp, resp.message || "Deleted successfully from GCP")
+      );
+    } catch (err) {
+      console.error("Handler Error in deleteGcpFile ======>>>>", err);
+      return res.status(500).json(
+        apiResponse.FAILURE_RESP({}, {
+          name: "GcpDeleteError",
+          message: err?.message || String(err)
+        }, err?.message || "Error deleting from GCP")
+      );
+    }
+  }
+  /**
+   * Alias for deleteGcpFile
+   */
+  async file_delete(req, res, next) {
+    return await this.deleteGcpFile(req, res, next);
   }
 };
 function parseTimestampToDate(val) {
@@ -6474,6 +7104,47 @@ function validateUpdateRecord(req, res, next) {
   }
   return next();
 }
+var GcpFileUploadSchema = z9.object({
+  filetype: z9.string().optional().default(""),
+  module: z9.string().optional().default(""),
+  base64_data: z9.string().min(1, "base64_data is required"),
+  extension: z9.string().optional().default("")
+});
+function validateGcpFileUpload(req, res, next) {
+  const rawData = {
+    filetype: req.body?.filetype ?? req.body?.file_type ?? "",
+    module: req.body?.module ?? "",
+    base64_data: req.body?.base64_data ?? req.body?.base64Data ?? req.body?.file_base64 ?? req.body?.fileBase64 ?? "",
+    extension: req.body?.extension ?? req.body?.ext ?? ""
+  };
+  if (!rawData.base64_data || typeof rawData.base64_data !== "string" || rawData.base64_data.trim().length === 0) {
+    return res.status(400).json(
+      apiResponse.FAILURE_RESP({}, {
+        name: "ValidationError",
+        message: "base64_data is required"
+      }, "base64_data is required")
+    );
+  }
+  req.body.filetype = rawData.filetype;
+  req.body.module = rawData.module;
+  req.body.base64_data = rawData.base64_data;
+  req.body.extension = rawData.extension;
+  return next();
+}
+function validateGcpFileDelete(req, res, next) {
+  const object_key = req.body?.object_key || req.body?.objectKey || req.query?.object_key || req.query?.objectKey || req.params?.key;
+  const file_url = req.body?.file_url || req.body?.fileUrl || req.body?.url || req.query?.file_url || req.query?.fileUrl || req.query?.url;
+  const folder = req.body?.folder || req.body?.folder_name || req.body?.folderName || req.body?.module || req.query?.folder || req.query?.folder_name || req.query?.module;
+  if (!object_key && !file_url && !folder) {
+    return res.status(400).json(
+      apiResponse.FAILURE_RESP({}, {
+        name: "ValidationError",
+        message: "folder, object_key, or file_url is required"
+      }, "folder, object_key, or file_url is required")
+    );
+  }
+  return next();
+}
 
 // apps/backend_service/src/controllers/file_upload/router.ts
 var newHandler10 = new handler_default10();
@@ -6487,32 +7158,430 @@ router13.get("", newHandler10.list);
 router13.get("/:id", newHandler10.get);
 router13.post("/:id/update", validateUpdateRecord, newHandler10.update);
 router13.delete("/:id/delete", newHandler10.delete);
+router13.post("/gcp-upload", validateGcpFileUpload, newHandler10.file_upload);
+router13.post("/gcp-upload-folder", uploadFolderFiles, validateUploadFolder, newHandler10.gcpUploadFolder);
+router13.post("/gcp-delete", validateGcpFileDelete, newHandler10.deleteGcpFile);
 var router_default13 = router13;
 
-// apps/backend_service/src/router.ts
+// apps/backend_service/src/controllers/user/router.ts
+import express14 from "express";
+
+// apps/backend_service/src/controllers/user/service.ts
+var UserService = class {
+  async create(data) {
+    try {
+      return await CreateUser(data);
+    } catch (err) {
+      console.log("Error in UserService.create ====>>>", err);
+      throw err;
+    }
+  }
+  async upsert(query, data) {
+    try {
+      return await UpsertUser(query, data);
+    } catch (err) {
+      console.log("Error in UserService.upsert ====>>>", err);
+      throw err;
+    }
+  }
+  async update(query, data) {
+    try {
+      return await UpdateUser(query, data);
+    } catch (err) {
+      console.log("Error in UserService.update ====>>>", err);
+      throw err;
+    }
+  }
+  async delete(query) {
+    try {
+      return await DeleteUser(query);
+    } catch (err) {
+      console.log("Error in UserService.delete ====>>>", err);
+      throw err;
+    }
+  }
+  async get(query, projection) {
+    try {
+      return await GetUser(query, projection);
+    } catch (err) {
+      console.log("Error in UserService.get ====>>>", err);
+      throw err;
+    }
+  }
+  async getScellcareLead(query, projection) {
+    try {
+      return await GetUser(query, projection);
+    } catch (err) {
+      console.log("Error in UserService.getScellcareLead ====>>>", err);
+      throw err;
+    }
+  }
+  async list(query, perPage = 20, pageNo = 1, sort = { createdAt: -1 }, projection) {
+    try {
+      return await ListUsers(query, perPage, pageNo, sort, projection);
+    } catch (err) {
+      console.log("Error in UserService.list ====>>>", err);
+      throw err;
+    }
+  }
+  async getPagination(query, perPage = 20, pageNo = 1) {
+    try {
+      return await GetPaginationForUser(query, perPage, pageNo);
+    } catch (err) {
+      console.log("Error in UserService.getPagination ====>>>", err);
+      throw err;
+    }
+  }
+};
+var service_default11 = UserService;
+
+// apps/backend_service/src/controllers/user/handler.ts
+var newService11 = new service_default11();
+var jsonWebToken9 = new JsonWebToken();
+var Handler11 = class {
+  async login(req, res, next) {
+    try {
+      const { body } = req;
+      console.log("Body in login handler ======>>>> ", body);
+      const identifier = body?.user_name || body?.username || body?.email;
+      const userQuery = {
+        $or: [
+          { user_name: identifier },
+          { email: identifier }
+        ]
+      };
+      let resp;
+      if (body?.role && body?.role !== "" && body?.role !== "SCELLCARE_LEAD") {
+        resp = await newService11.get(userQuery);
+      } else if (body?.role && body?.role === "SCELLCARE_LEAD") {
+        resp = await newService11.getScellcareLead(userQuery);
+      } else {
+        resp = await newService11.get(userQuery);
+      }
+      if (!resp) {
+        return res.status(404).json(apiResponse.FAILURE_RESP({}, {
+          name: "User Not Found",
+          message: "User not found"
+        }, "User not found"));
+      }
+      if (resp?.is_active === false) {
+        return res.status(404).json(apiResponse.FAILURE_RESP({}, {
+          name: "User Not Found",
+          message: "User Not Found"
+        }, "User Not Found"));
+      }
+      if (resp?.password !== body?.password) {
+        return res.status(500).json(apiResponse.FAILURE_RESP({}, {
+          name: "Invalid Credential",
+          message: "Invalid Username or Password"
+        }, "Invalid Username or Password"));
+      }
+      const data = {};
+      let final_name = "";
+      if (body?.role !== "SCELLCARE_LEAD") {
+        final_name = `${resp?.first_name || ""} ${resp?.last_name || ""}`.trim();
+      } else {
+        final_name = resp?.mother_name || `${resp?.first_name || ""} ${resp?.last_name || ""}`.trim();
+      }
+      data.payload = {
+        ID: resp?.id,
+        role: resp?.role,
+        name: final_name,
+        email: resp?.email,
+        mobile_number: resp?.mobile_number
+      };
+      if (body?.keep_logged_in) {
+        data.exp = "30d";
+      } else {
+        const expirationTime = env_default.EXPIRY_TIME || "1d";
+        data.exp = expirationTime;
+      }
+      const token = await jsonWebToken9.sign(data);
+      const response = {
+        id: resp?.id,
+        role: resp?.role,
+        name: final_name,
+        email: resp?.email,
+        mobile_number: resp?.mobile_number,
+        username: resp?.user_name || "",
+        profile_image: resp?.profile_image || "",
+        token
+      };
+      return res.status(200).json(apiResponse.SUCCESS_RESP(response, "Login Successfully"));
+    } catch (err) {
+      console.log("Handler Error in login===========>>>> ", err);
+      return res.status(500).json(apiResponse.FAILURE_RESP({}, {
+        name: "Handler Error",
+        message: `${err}`
+      }, "Handler error"));
+    }
+  }
+  async create(req, res, next) {
+    try {
+      const { body, headers } = req;
+      if (headers?.authorization) {
+        const token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            const decoded = await jsonWebToken9.verify(token);
+            if (decoded?.ID && !body.created_by_id) {
+              body.created_by_id = decoded.ID;
+            }
+          } catch {
+          }
+        }
+      }
+      if (!body.user_name && body.username) {
+        body.user_name = body.username;
+      }
+      const existingChecks = [];
+      if (body.user_name) {
+        existingChecks.push({ user_name: body.user_name });
+      }
+      if (body.email) {
+        existingChecks.push({ email: body.email });
+      }
+      if (existingChecks.length > 0) {
+        const existingUser = await newService11.get({ $or: existingChecks });
+        if (existingUser) {
+          const conflictField = existingUser.user_name === body.user_name ? "Username" : "Email";
+          return res.status(409).json(apiResponse.FAILURE_RESP({}, {
+            name: "Conflict Error",
+            message: `${conflictField} already exists`
+          }, `${conflictField} already exists`));
+        }
+      }
+      body.is_active = body.is_active !== void 0 ? body.is_active : true;
+      body.createdAt = /* @__PURE__ */ new Date();
+      const resp = await newService11.create(body);
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Created Successfully"));
+    } catch (err) {
+      if (err?.code === 11e3) {
+        return res.status(409).json(apiResponse.FAILURE_RESP({}, {
+          name: "Duplicate Key Error",
+          message: "User with this username or email already exists"
+        }, "User already exists"));
+      }
+      next(err);
+    }
+  }
+  async get(req, res, next) {
+    try {
+      const { params } = req;
+      const query = isNaN(Number(params?.id)) ? { _id: params?.id } : { id: Number(params?.id) };
+      const resp = await newService11.get(query);
+      if (resp) {
+        return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Retrieved Successfully"));
+      } else {
+        return res.status(404).json(apiResponse.FAILURE_RESP({}, {
+          name: "Record Not Found Error",
+          message: "User Not Found"
+        }, "User Not Found"));
+      }
+    } catch (err) {
+      next(err);
+    }
+  }
+  async list(req, res, next) {
+    try {
+      const { query } = req;
+      let filterQuery = {};
+      const and_conditions = [];
+      if (query?.is_active !== void 0) {
+        filterQuery.is_active = query.is_active === "true" || query.is_active === true;
+      }
+      if (query?.role !== void 0) {
+        filterQuery.role = query.role;
+      }
+      if (query?.search) {
+        const searchRegex = { $regex: query.search, $options: "i" };
+        and_conditions.push({
+          $or: [
+            { first_name: searchRegex },
+            { last_name: searchRegex },
+            { user_name: searchRegex },
+            { email: searchRegex },
+            { mobile_number: searchRegex }
+          ]
+        });
+      }
+      if (and_conditions.length > 0) {
+        filterQuery = { ...filterQuery, $and: and_conditions };
+      }
+      const sort = { createdAt: -1 };
+      const per_page = parseInt(query?.per_page) || 20;
+      let page_no = 1;
+      if (query?.page_no !== void 0 && parseInt(query.page_no) !== 0) {
+        page_no = parseInt(query.page_no);
+      }
+      const resp = await newService11.list(filterQuery, per_page, page_no, sort);
+      return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "Users Retrieved Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+  async update(req, res, next) {
+    try {
+      const { body, params } = req;
+      body.updatedAt = /* @__PURE__ */ new Date();
+      const query = isNaN(Number(params?.id)) ? { _id: params?.id } : { id: Number(params?.id) };
+      if (!body.user_name && body.username) {
+        body.user_name = body.username;
+      }
+      const resp = await newService11.update(query, body);
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Updated Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+  async delete(req, res, next) {
+    try {
+      const { params } = req;
+      const query = isNaN(Number(params?.id)) ? { _id: params?.id } : { id: Number(params?.id) };
+      const resp = await newService11.delete(query);
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Deleted Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+  async upsert(req, res, next) {
+    try {
+      const { body } = req;
+      body.updatedAt = /* @__PURE__ */ new Date();
+      let query = {};
+      if (body?.id) {
+        query = { id: body.id };
+      } else if (body?.user_name || body?.username) {
+        query = { user_name: body.user_name || body.username };
+      } else if (body?.email) {
+        query = { email: body.email };
+      } else {
+        return res.status(400).json(apiResponse.FAILURE_RESP({}, {
+          name: "Bad Request",
+          message: "id, user_name or email required for upsert"
+        }, "Missing identifier for upsert"));
+      }
+      const resp = await newService11.upsert(query, body);
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Upserted Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+};
+var handler_default11 = Handler11;
+
+// apps/backend_service/src/controllers/user/validation.ts
+import { z as z10 } from "zod";
+var LoginSchema = z10.object({
+  user_name: z10.string().optional(),
+  username: z10.string().optional(),
+  email: z10.string().optional(),
+  password: z10.string().min(1, "Password is required"),
+  role: z10.string().optional(),
+  keep_logged_in: z10.boolean().optional()
+}).refine((data) => !!(data.user_name || data.username || data.email), {
+  message: "user_name or email is required",
+  path: ["user_name"]
+});
+function validateLogin(req, res, next) {
+  const result = LoginSchema.safeParse(req.body);
+  if (!result.success) {
+    const issues = result.error.issues || [];
+    return res.status(400).json(
+      apiResponse.FAILURE_RESP({}, issues, issues[0]?.message || "Validation failed")
+    );
+  }
+  if (!req.body.user_name) {
+    req.body.user_name = req.body.username || req.body.email;
+  }
+  return next();
+}
+var CreateUserSchema = z10.object({
+  first_name: z10.string().optional().default(""),
+  last_name: z10.string().optional().default(""),
+  user_name: z10.string().optional(),
+  username: z10.string().optional(),
+  password: z10.string().min(1, "Password is required"),
+  email: z10.string().email("Invalid email address").optional().or(z10.literal("")),
+  mobile_number: z10.string().optional().default(""),
+  role: z10.any().optional().default({}),
+  profile_image: z10.string().optional().default(""),
+  created_by_id: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  is_active: z10.boolean().optional().default(true)
+});
+function validateCreateUser(req, res, next) {
+  const result = CreateUserSchema.safeParse(req.body);
+  if (!result.success) {
+    const issues = result.error.issues || [];
+    return res.status(400).json(
+      apiResponse.FAILURE_RESP({}, issues, issues[0]?.message || "Validation failed")
+    );
+  }
+  if (!req.body.user_name && req.body.username) {
+    req.body.user_name = req.body.username;
+  }
+  return next();
+}
+var UpdateUserSchema = z10.object({
+  first_name: z10.string().optional(),
+  last_name: z10.string().optional(),
+  user_name: z10.string().optional(),
+  username: z10.string().optional(),
+  password: z10.string().optional(),
+  email: z10.string().optional(),
+  mobile_number: z10.string().optional(),
+  role: z10.any().optional(),
+  profile_image: z10.string().optional(),
+  is_active: z10.boolean().optional()
+});
+function validateUpdateUser(req, res, next) {
+  const result = UpdateUserSchema.safeParse(req.body);
+  if (!result.success) {
+    const issues = result.error.issues || [];
+    return res.status(400).json(
+      apiResponse.FAILURE_RESP({}, issues, issues[0]?.message || "Validation failed")
+    );
+  }
+  return next();
+}
+
+// apps/backend_service/src/controllers/user/router.ts
 var router14 = express14.Router();
-router14.use("/project", router_default);
-router14.use("/dashboard", router_default12);
-router14.use("/file-upload", router_default13);
-router14.use("/file_upload", router_default13);
-router14.use("/growth-factor-quantification", router_default2);
-router14.use("/mechanistic-analysis", router_default4);
-router14.use("/nociception-assay", router_default3);
-router14.use("/adventitious-agents", router_default5);
-router14.use("/adventitious_agents", router_default5);
-router14.use("/safety-assessment", router_default8);
-router14.use("/safety_assessment", router_default8);
-router14.use("/induced-inflammation", router_default6);
-router14.use("/induced_inflammation", router_default6);
-router14.use("/mycoplasma-testing", router_default7);
-router14.use("/mycoplasma_testing", router_default7);
-router14.use("/wound-healing", router_default9);
-router14.use("/wound_healing", router_default9);
-router14.use("/barrier-integrity", router_default10);
-router14.use("/barrier_integrity", router_default10);
-router14.use("/efficacy-assessment", router_default11);
-router14.use("/efficacy_assessment", router_default11);
+var newHandler11 = new handler_default11();
+router14.post("/login", validateLogin, newHandler11.login);
+router14.post("/create", validateCreateUser, newHandler11.create);
+router14.post("/:id/update", authentication, validateUpdateUser, newHandler11.update);
+router14.post("/upsert", authentication, validateCreateUser, newHandler11.upsert);
+router14.delete("/:id/delete", authentication, newHandler11.delete);
+router14.get("/:id", authentication, newHandler11.get);
+router14.get("", authentication, newHandler11.list);
 var router_default14 = router14;
+
+// apps/backend_service/src/router.ts
+var router15 = express15.Router();
+router15.use("/user", router_default14);
+router15.use("/project", router_default);
+router15.use("/dashboard", router_default12);
+router15.use("/file-upload", router_default13);
+router15.use("/file_upload", router_default13);
+router15.use("/growth-factor-quantification", router_default2);
+router15.use("/mechanistic-analysis", router_default4);
+router15.use("/nociception-assay", router_default3);
+router15.use("/adventitious-agents", router_default5);
+router15.use("/adventitious_agents", router_default5);
+router15.use("/safety-assessment", router_default8);
+router15.use("/safety_assessment", router_default8);
+router15.use("/induced-inflammation", router_default6);
+router15.use("/induced_inflammation", router_default6);
+router15.use("/mycoplasma-testing", router_default7);
+router15.use("/mycoplasma_testing", router_default7);
+router15.use("/wound-healing", router_default9);
+router15.use("/wound_healing", router_default9);
+router15.use("/barrier-integrity", router_default10);
+router15.use("/barrier_integrity", router_default10);
+router15.use("/efficacy-assessment", router_default11);
+router15.use("/efficacy_assessment", router_default11);
+var router_default15 = router15;
 
 // apps/backend_service/src/main.ts
 async function fetchEnvByApi(apiUrl) {
@@ -6555,8 +7624,8 @@ async function init(app2) {
     }
     app2.use(cors());
     app2.use(cookieParser());
-    app2.use(express15.json({ limit: "50mb" }));
-    app2.use(express15.urlencoded({ limit: "50mb", extended: true }));
+    app2.use(express16.json({ limit: "50mb" }));
+    app2.use(express16.urlencoded({ limit: "50mb", extended: true }));
     app2.use((err, req, res, next) => {
       if (err instanceof SyntaxError && "body" in err) {
         return res.status(400).json({
@@ -6576,6 +7645,9 @@ async function init(app2) {
     app2.get("/", (req, res) => {
       res.send({ message: "Backend Application Working fine" });
     });
+    app2.get("/api", (req, res) => {
+      res.send({ message: "Backend Application Working fine" });
+    });
     app2.get("/api/v1/oct/backend/env", async (req, res) => {
       const externalApiUrl = req.query.api_url;
       if (externalApiUrl) {
@@ -6585,8 +7657,8 @@ async function init(app2) {
         apiResponse.SUCCESS_RESP(GlobalEnv, "Environment configuration details fetched successfully")
       );
     });
-    app2.use("/api/v1/oct/backend", router_default14);
-    app2.use("/api/v1/transcell/backend", router_default14);
+    app2.use("/api/v1/oct/backend", router_default15);
+    app2.use("/api/v1/transcell/backend", router_default15);
     app2.use((req, res) => {
       res.status(404).json({
         "meta": {
@@ -6622,7 +7694,7 @@ async function init(app2) {
     }
   }
 }
-var app = express15();
+var app = express16();
 var initPromise = init(app);
 var main_default = app;
 

@@ -51,29 +51,17 @@ const buildNociceptionAssayAggregationPipeline = (
                 _id: 0,
                 id: '$id',
                 project_id: '$project_id',
-                assay_name: '$assay_name',
                 category: '$category',
                 calculation_method: '$calculation_method',
-                control_group: { $ifNull: ['$control_group', '$calibrator'] },
-                calibrator: { $ifNull: ['$calibrator', '$control_group'] },
-                groups: '$groups',
-                genes: { $ifNull: ['$genes', '$markers'] },
-                markers: { $ifNull: ['$markers', '$genes'] },
-                biological_replicates: '$biological_replicates',
+                control_group: '$control_group',
+                reference_gene: '$reference_gene',
+                batches: '$batches',
+                skipped_sheets: '$skipped_sheets',
                 formulas: '$formulas',
-                cq_values: '$cq_values',
-                loading_control: '$loading_control',
-                dct_ddct_fold_change: '$dct_ddct_fold_change',
-                biological_replicate_averages: '$biological_replicate_averages',
-                final_result: { $ifNull: ['$final_result', '$results'] },
-                results: { $ifNull: ['$results', '$final_result'] },
-                graph: { $ifNull: ['$graph', '$graphs'] },
-                graphs: { $ifNull: ['$graphs', '$graph'] },
-                images: { $ifNull: ['$images', { $ifNull: ['$graphs', '$graph'] }] },
-                samples: '$samples',
-                data: '$data',
-                meta: '$meta',
-                message: '$message',
+                results: '$results',
+                graph: '$graph',
+                notes: '$notes',
+                file: '$file',
                 status: '$status',
                 is_active: '$is_active',
                 created_by_id: '$created_by_id',
@@ -159,7 +147,7 @@ const ListNociceptionAssay = async (query: any, per_page: number, page_no: numbe
 
     if (per_page === -1) {
         const resp = await NociceptionAssay.aggregate(
-            buildNociceptionAssayAggregationPipeline(normalizedQuery, sort)
+            buildNociceptionAssayAggregationPipeline(query, sort)
         ).exec();
 
         const pagination = {
@@ -175,7 +163,7 @@ const ListNociceptionAssay = async (query: any, per_page: number, page_no: numbe
     const skip_record = (page_no - 1) * per_page;
 
     const resp = await NociceptionAssay.aggregate(
-        buildNociceptionAssayAggregationPipeline(normalizedQuery, sort, skip_record, per_page)
+        buildNociceptionAssayAggregationPipeline(query, sort, skip_record, per_page)
     ).exec();
 
     const total_pages = Math.ceil(total_record / per_page);

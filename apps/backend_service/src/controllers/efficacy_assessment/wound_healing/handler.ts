@@ -29,21 +29,25 @@ class Handler {
             if (body?.data) {
                 if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
                 if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
+                if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
                 if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
                 if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
                 if (!body.images && body.data.images) body.images = body.data.images;
                 if (!body.results && body.data.results) body.results = body.data.results;
                 if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
+                if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
                 if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
             } else {
                 body.data = {
                     analysis_type: body.analysis_type,
                     patient_id: body.patient_id,
+                    calculation_method: body.calculation_method,
                     app_inputs: body.app_inputs,
                     image_count: body.image_count || body.images?.length,
                     images: body.images,
                     results: body.results,
                     graphs: body.graphs,
+                    detected_wound_images: body.detected_wound_images,
                     output_images: body.output_images
                 };
             }
@@ -68,12 +72,27 @@ class Handler {
             if (body?.data) {
                 if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
                 if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
+                if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
                 if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
                 if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
                 if (!body.images && body.data.images) body.images = body.data.images;
                 if (!body.results && body.data.results) body.results = body.data.results;
                 if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
+                if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
                 if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
+            } else {
+                body.data = {
+                    analysis_type: body.analysis_type,
+                    patient_id: body.patient_id,
+                    calculation_method: body.calculation_method,
+                    app_inputs: body.app_inputs,
+                    image_count: body.image_count || body.images?.length,
+                    images: body.images,
+                    results: body.results,
+                    graphs: body.graphs,
+                    detected_wound_images: body.detected_wound_images,
+                    output_images: body.output_images
+                };
             }
             let query: any = {};
             if (body?.id) {
@@ -110,12 +129,27 @@ class Handler {
             if (body?.data) {
                 if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
                 if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
+                if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
                 if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
                 if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
                 if (!body.images && body.data.images) body.images = body.data.images;
                 if (!body.results && body.data.results) body.results = body.data.results;
                 if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
+                if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
                 if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
+            } else {
+                body.data = {
+                    analysis_type: body.analysis_type,
+                    patient_id: body.patient_id,
+                    calculation_method: body.calculation_method,
+                    app_inputs: body.app_inputs,
+                    image_count: body.image_count || body.images?.length,
+                    images: body.images,
+                    results: body.results,
+                    graphs: body.graphs,
+                    detected_wound_images: body.detected_wound_images,
+                    output_images: body.output_images
+                };
             }
             let query = {
                 "id": params?.id
