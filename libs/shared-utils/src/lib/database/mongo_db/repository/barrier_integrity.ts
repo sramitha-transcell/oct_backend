@@ -52,6 +52,7 @@ const buildBarrierIntegrityAggregationPipeline = (
                 id: '$id',
                 project_id: '$project_id',
                 category: '$category',
+                input_payload: '$input_payload',
                 calculation_method: '$calculation_method',
                 membrane_area: '$membrane_area',
                 blank_resistance: '$blank_resistance',

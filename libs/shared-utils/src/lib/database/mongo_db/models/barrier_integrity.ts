@@ -26,6 +26,7 @@ const barrierIntegritySchema = new mongoose.Schema(
     id: { type: Number, unique: true },
     project_id: { type: Number },
     category: { type: String, default: "efficacy_assessment" },
+    input_payload: { type: mongoose.Schema.Types.Mixed, default: {} },
     calculation_method: { type: String, default: "TEER = (R_sample - R_blank) x membrane_area" },
     membrane_area: { type: Number },
     blank_resistance: blankResistanceSchema,

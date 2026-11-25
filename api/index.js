@@ -951,6 +951,7 @@ var barrierIntegritySchema = new mongoose10.Schema(
     id: { type: Number, unique: true },
     project_id: { type: Number },
     category: { type: String, default: "efficacy_assessment" },
+    input_payload: { type: mongoose10.Schema.Types.Mixed, default: {} },
     calculation_method: { type: String, default: "TEER = (R_sample - R_blank) x membrane_area" },
     membrane_area: { type: Number },
     blank_resistance: blankResistanceSchema,
@@ -1966,6 +1967,7 @@ var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit) => {
         id: "$id",
         project_id: "$project_id",
         category: "$category",
+        input_payload: "$input_payload",
         calculation_method: "$calculation_method",
         membrane_area: "$membrane_area",
         blank_resistance: "$blank_resistance",
@@ -4979,9 +4981,9 @@ function normalizePayload3(body, query) {
   if (body.data && typeof body.data === "object" && !Array.isArray(body.data)) {
     body = {
       ...body.data,
-      ...body,
-      data: body.data
+      ...body
     };
+    delete body.data;
   }
   if ((body.project_id === void 0 || body.project_id === null || body.project_id === "") && query?.project_id) {
     body.project_id = query.project_id;
@@ -5191,6 +5193,7 @@ var BarrierIntegritySchema = z8.object({
   id: z8.union([z8.number(), z8.string()]).optional(),
   project_id: z8.union([z8.number(), z8.string()]).optional(),
   category: z8.string().optional().default("efficacy_assessment"),
+  input_payload: z8.any().optional(),
   calculation_method: z8.string().optional(),
   membrane_area: z8.number().optional(),
   blank_resistance: BlankResistanceSchema.optional(),

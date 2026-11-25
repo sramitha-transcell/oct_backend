@@ -13,8 +13,8 @@ function normalizePayload(body: any, query?: any) {
         body = {
             ...body.data,
             ...body,
-            data: body.data,
         };
+        delete body.data;
     }
 
     if ((body.project_id === undefined || body.project_id === null || body.project_id === '') && query?.project_id) {

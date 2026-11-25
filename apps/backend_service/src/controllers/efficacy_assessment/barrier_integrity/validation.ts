@@ -18,6 +18,7 @@ const BarrierIntegritySchema = z.object({
     id: z.union([z.number(), z.string()]).optional(),
     project_id: z.union([z.number(), z.string()]).optional(),
     category: z.string().optional().default("efficacy_assessment"),
+    input_payload: z.any().optional(),
     calculation_method: z.string().optional(),
     membrane_area: z.number().optional(),
     blank_resistance: BlankResistanceSchema.optional(),
