@@ -63,7 +63,14 @@ class Handler {
             const includeBase64 = body.include_base64 === true || body.include_base64 === 'true' || query.include_base64 === 'true';
             const outputJsonPath = body.output_json_path || body.outputJsonPath || query.output_json_path || query.outputJsonPath;
 
-            const bodyFiles = body.files || body.images;
+            const rawExtensions = body.allowed_extensions || body.allowedExtensions || query.allowed_extensions || query.allowedExtensions;
+            const allowedExtensions = Array.isArray(rawExtensions)
+                ? rawExtensions
+                : (typeof rawExtensions === 'string' && rawExtensions.trim().length > 0
+                    ? rawExtensions.split(',').map((s: string) => s.trim()).filter(Boolean)
+                    : undefined);
+
+            const bodyFiles = body.files || body.images || body.documents;
 
             const resp = await newService.uploadFolder({
                 files: files && files.length > 0 ? files : bodyFiles,
@@ -72,13 +79,14 @@ class Handler {
                 expiresIn,
                 bucket,
                 includeBase64,
-                outputJsonPath
+                outputJsonPath,
+                allowedExtensions
             });
 
             return res.status(200).json(
                 apiResponse.SUCCESS_RESP(
                     resp,
-                    `Folder upload completed: ${resp.uploaded_count} of ${resp.total_files} images converted to Base64 and uploaded to Backblaze B2 successfully`
+                    `Folder upload completed: ${resp.uploaded_count} of ${resp.total_files} files uploaded to Backblaze B2 successfully`
                 )
             );
         } catch (err: any) {
@@ -102,7 +110,14 @@ class Handler {
             const includeBase64 = body.include_base64 === true || body.include_base64 === 'true' || query.include_base64 === 'true';
             const outputJsonPath = body.output_json_path || body.outputJsonPath || query.output_json_path || query.outputJsonPath;
 
-            const bodyFiles = body.files || body.images;
+            const rawExtensions = body.allowed_extensions || body.allowedExtensions || query.allowed_extensions || query.allowedExtensions;
+            const allowedExtensions = Array.isArray(rawExtensions)
+                ? rawExtensions
+                : (typeof rawExtensions === 'string' && rawExtensions.trim().length > 0
+                    ? rawExtensions.split(',').map((s: string) => s.trim()).filter(Boolean)
+                    : undefined);
+
+            const bodyFiles = body.files || body.images || body.documents;
 
             const resp = await newService.gcpUploadFolder({
                 files: files && files.length > 0 ? files : bodyFiles,
@@ -111,7 +126,8 @@ class Handler {
                 module: folder,
                 bucket,
                 includeBase64,
-                outputJsonPath
+                outputJsonPath,
+                allowedExtensions
             });
 
             return res.status(200).json(

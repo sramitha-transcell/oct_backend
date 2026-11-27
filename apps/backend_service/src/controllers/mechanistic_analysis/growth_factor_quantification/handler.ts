@@ -3,22 +3,21 @@ const newService = new Service();
 import { apiResponse, JsonWebToken } from "@oct-backend/shared-utils";
 
 const jsonWebToken = new JsonWebToken();
+const growthFactorNames = ['VEGF', 'TGF-β1', 'EGF', 'KGF'];
 
 function normalizePayload(body: any, query?: any) {
-    if (!body || typeof body !== 'object') {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
         body = {};
     }
 
-    // If payload is wrapped under data, unwrap
     if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
+        const { data, ...commonFields } = body;
         body = {
-            ...body.data,
-            ...body
+            ...data,
+            ...commonFields
         };
-        delete body.data;
     }
 
-    // Query fallback for project_id
     if ((body.project_id === undefined || body.project_id === null || body.project_id === '') && query?.project_id) {
         body.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
     }
@@ -26,75 +25,24 @@ function normalizePayload(body: any, query?: any) {
         body.project_id = Number(body.project_id);
     }
 
-    // Query fallback for category / target_name
-    if (!body.category && query?.category) {
-        body.category = query.category;
-    }
-    if (!body.target_name && query?.target_name) {
-        body.target_name = query.target_name;
-    }
-
     if (body.id !== undefined && body.id !== null && !isNaN(Number(body.id))) {
         body.id = Number(body.id);
     }
 
-    // Sync target_name <-> category
-    if (body.target_name && !body.category) {
-        body.category = body.target_name;
-    } else if (body.category && !body.target_name) {
-        body.target_name = body.category;
-    }
-
-    // Default category/target_name if still missing
-    if (!body.category) {
-        body.category = 'VEGF';
-        body.target_name = 'VEGF';
-    }
-
-    // Deduce number_of_lanes if missing
-    if (body.number_of_lanes === undefined) {
-        if (Array.isArray(body.results)) {
-            body.number_of_lanes = body.results.length;
-        } else if (body.results && typeof body.results === 'object') {
-            const firstKey = Object.keys(body.results)[0];
-            if (firstKey && Array.isArray(body.results[firstKey])) {
-                body.number_of_lanes = body.results[firstKey].length;
-            }
-        } else if (Array.isArray(body.lane_names)) {
-            body.number_of_lanes = body.lane_names.length;
-        }
-    } else if (!isNaN(Number(body.number_of_lanes))) {
-        body.number_of_lanes = Number(body.number_of_lanes);
-    }
-
-    if (!body.lane_names || !Array.isArray(body.lane_names)) {
-        if (body.results && typeof body.results === 'object') {
-            const firstKey = Object.keys(body.results)[0];
-            if (firstKey && Array.isArray(body.results[firstKey])) {
-                body.lane_names = body.results[firstKey].map((r: any, idx: number) => r.lane_name || `Lane ${idx + 1}`);
-            }
-        }
-    }
-
-    if (!body.selected_lanes || !Array.isArray(body.selected_lanes)) {
-        if (body.number_of_lanes) {
-            body.selected_lanes = Array.from({ length: body.number_of_lanes }, (_, i) => i + 1);
-        }
-    }
-
-    if (!body.warnings || !Array.isArray(body.warnings)) {
-        body.warnings = [];
-    }
-
-    // Default status & is_active
-    if (body.status === undefined) {
-        body.status = 'completed';
-    }
-    if (body.is_active === undefined) {
-        body.is_active = true;
-    }
-
     return body;
+}
+
+function getTargetFilter(target: any) {
+    if (!target) {
+        return undefined;
+    }
+    const matchedTarget = growthFactorNames.find(name => name.toLowerCase() === String(target).toLowerCase());
+    return { [matchedTarget || '__unknown_growth_factor__']: { $exists: true } };
+}
+
+function addTargetFilter(query: any, target: any) {
+    const targetFilter = getTargetFilter(target);
+    return targetFilter ? { $and: [query, targetFilter] } : query;
 }
 
 class Handler {
@@ -150,25 +98,13 @@ class Handler {
             let query: any = {};
             if (body?.id !== undefined && !isNaN(Number(body.id))) {
                 query = { id: Number(body.id) };
-            } else if (body?.project_id !== undefined && (body?.category || body?.target_name)) {
-                const targetVal = body.category || body.target_name;
-                query = {
-                    $and: [
-                        { project_id: Number(body.project_id) },
-                        {
-                            $or: [
-                                { category: targetVal },
-                                { category: targetVal.toLowerCase() },
-                                { target_name: targetVal },
-                                { target_name: new RegExp(`^${targetVal}$`, 'i') }
-                            ]
-                        }
-                    ]
-                };
             } else if (body?.project_id !== undefined) {
                 query = { project_id: Number(body.project_id) };
             } else {
-                query = { category: body?.category };
+                query = {};
+            }
+            if (body?.id === undefined) {
+                query = addTargetFilter(query, reqQuery?.target_name || reqQuery?.category);
             }
 
             let resp = await newService.upsert(query, body);
@@ -242,23 +178,7 @@ class Handler {
                 query = { id: idParam };
             }
 
-            if (reqQuery?.category || reqQuery?.target_name) {
-                const target = reqQuery.target_name || reqQuery.category;
-                const targetCondition = {
-                    $or: [
-                        { category: target },
-                        { category: target.toLowerCase() },
-                        { target_name: target },
-                        { target_name: new RegExp(`^${target}$`, 'i') }
-                    ]
-                };
-                query = {
-                    $and: [
-                        query,
-                        targetCondition
-                    ]
-                };
-            }
+            query = addTargetFilter(query, reqQuery?.target_name || reqQuery?.category);
 
             let resp = await newService.get(query);
             if (resp) {
@@ -285,19 +205,15 @@ class Handler {
             }
 
             if (query?.category || query?.target_name) {
-                const target = query.target_name || query.category;
-                and_conditions.push({
-                    $or: [
-                        { category: target },
-                        { category: target.toLowerCase() },
-                        { target_name: target },
-                        { target_name: new RegExp(`^${target}$`, 'i') }
-                    ]
-                });
+                and_conditions.push(getTargetFilter(query.target_name || query.category));
             }
 
             if (!(typeof query?.project_id === 'undefined')) {
                 filterQuery.project_id = isNaN(Number(query?.project_id)) ? query?.project_id : Number(query?.project_id);
+            }
+
+            if (query?.batch_no !== undefined && String(query.batch_no).trim() !== '') {
+                filterQuery.batch_no = String(query.batch_no).trim();
             }
 
             if (!(typeof query?.status === 'undefined')) {

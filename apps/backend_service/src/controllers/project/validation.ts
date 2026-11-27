@@ -4,6 +4,7 @@ import { apiResponse } from "@oct-backend/shared-utils";
 const ProjectSchema = z.object({
     project_name: z.string().optional(),
     project_unique_id: z.string().optional(),
+    batch_no: z.string().optional(),
     experimental_model: z.string().optional(),
     test_drug: z.string().optional(),
     reference_drug: z.string().optional(),

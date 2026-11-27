@@ -13,6 +13,7 @@ const blankResistanceSchema = new mongoose.Schema(
 const barrierResultItemSchema = new mongoose.Schema(
   {
     sample_name: { type: String },
+    type: { type: String },
     avg: { type: Number },
     std: { type: Number },
     sem: { type: Number },
@@ -31,6 +32,7 @@ const barrierIntegritySchema = new mongoose.Schema(
     membrane_area: { type: Number },
     blank_resistance: blankResistanceSchema,
     groups: [{ type: String }],
+    group_types: { type: mongoose.Schema.Types.Mixed, default: {} },
     raw_resistance: { type: mongoose.Schema.Types.Mixed, default: {} },
     sample_minus_blank: { type: mongoose.Schema.Types.Mixed, default: {} },
     teer_values: { type: mongoose.Schema.Types.Mixed, default: {} },

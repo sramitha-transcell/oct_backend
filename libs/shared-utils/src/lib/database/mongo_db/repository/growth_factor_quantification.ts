@@ -51,19 +51,10 @@ const buildGrowthFactorAggregationPipeline = (
                 _id: 0,
                 id: '$id',
                 project_id: '$project_id',
-                category: '$category',
-                target_name: { $ifNull: ['$target_name', '$category'] },
-                calculation_method: '$calculation_method',
-                number_of_lanes: '$number_of_lanes',
-                lane_names: '$lane_names',
-                selected_lanes: '$selected_lanes',
-                replicates: '$replicates',
-                intensity_unit: '$intensity_unit',
-                results: '$results',
-                images: '$images',
-                input_images: '$input_images',
-                lane_detection_note: '$lane_detection_note',
-                warnings: '$warnings',
+                VEGF: '$VEGF',
+                'TGF-β1': '$TGF-β1',
+                EGF: '$EGF',
+                KGF: '$KGF',
                 status: '$status',
                 is_active: '$is_active',
                 created_by_id: '$created_by_id',
@@ -77,6 +68,7 @@ const buildGrowthFactorAggregationPipeline = (
                             id: '$project_details.id',
                             project_name: '$project_details.project_name',
                             project_unique_id: '$project_details.project_unique_id',
+                            batch_no: '$project_details.batch_no',
                             experimental_model: '$project_details.experimental_model',
                             test_drug: '$project_details.test_drug',
                             reference_drug: '$project_details.reference_drug',
@@ -145,11 +137,35 @@ const ListGrowthFactorQuantification = async (query: any, per_page: number, page
         });
     }
 
+    if (normalizedQuery.batch_no !== undefined) {
+        const rawBatchNo = String(normalizedQuery.batch_no).trim();
+        delete normalizedQuery.batch_no;
+        if (rawBatchNo) {
+            const escapedBatchNo = rawBatchNo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const matchingProjects = await Project.find(
+                { batch_no: { $regex: escapedBatchNo, $options: 'i' } },
+                { id: 1 }
+            ).lean();
+            const matchingProjectIds = matchingProjects
+                .map((p: any) => p.id)
+                .filter((id: any) => id !== undefined && id !== null);
+
+            if (normalizedQuery.project_id !== undefined) {
+                const requestedId = Number(normalizedQuery.project_id);
+                if (!matchingProjectIds.includes(requestedId)) {
+                    normalizedQuery.project_id = { $in: [] };
+                }
+            } else {
+                normalizedQuery.project_id = { $in: matchingProjectIds };
+            }
+        }
+    }
+
     const total_record = await GrowthFactorQuantification.countDocuments(normalizedQuery);
 
     if (per_page === -1) {
         const resp = await GrowthFactorQuantification.aggregate(
-            buildGrowthFactorAggregationPipeline(query, sort)
+            buildGrowthFactorAggregationPipeline(normalizedQuery, sort)
         ).exec();
 
         const pagination = {
@@ -165,7 +181,7 @@ const ListGrowthFactorQuantification = async (query: any, per_page: number, page
     const skip_record = (page_no - 1) * per_page;
 
     const resp = await GrowthFactorQuantification.aggregate(
-        buildGrowthFactorAggregationPipeline(query, sort, skip_record, per_page)
+        buildGrowthFactorAggregationPipeline(normalizedQuery, sort, skip_record, per_page)
     ).exec();
 
     const total_pages = Math.ceil(total_record / per_page);

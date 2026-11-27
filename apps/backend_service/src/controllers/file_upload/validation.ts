@@ -47,7 +47,8 @@ export function validateUploadFolder(req: any, res: any, next: any) {
         || (typeof req.query?.folder_path === 'string' && req.query.folder_path.trim().length > 0)
         || (typeof req.query?.folderPath === 'string' && req.query.folderPath.trim().length > 0);
     const hasBodyFiles = (Array.isArray(req.body?.files) && req.body.files.length > 0)
-        || (Array.isArray(req.body?.images) && req.body.images.length > 0);
+        || (Array.isArray(req.body?.images) && req.body.images.length > 0)
+        || (Array.isArray(req.body?.documents) && req.body.documents.length > 0);
 
     if (!hasMultipartFiles && !hasFolderPath && !hasBodyFiles) {
         return res.status(400).json(
@@ -55,9 +56,9 @@ export function validateUploadFolder(req: any, res: any, next: any) {
                 {},
                 {
                     name: 'ValidationError',
-                    message: 'Please provide images via multipart/form-data (key: files or images), a local folder_path, or an array of files in JSON'
+                    message: 'Please provide files via multipart/form-data (key: files, images, or documents), a local folder_path, or an array of files in JSON'
                 },
-                'No images or folder provided'
+                'No files or folder provided'
             )
         );
     }

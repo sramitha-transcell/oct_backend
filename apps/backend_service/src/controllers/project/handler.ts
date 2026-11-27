@@ -373,6 +373,10 @@ class Handler {
                 filterQuery.project_name = { $regex: query?.project_name, $options: 'i' };
             }
 
+            if (!(typeof query?.batch_no === 'undefined')) {
+                filterQuery.batch_no = query?.batch_no;
+            }
+
             if (and_conditions.length > 0)
                 filterQuery = { "$and": and_conditions };
 

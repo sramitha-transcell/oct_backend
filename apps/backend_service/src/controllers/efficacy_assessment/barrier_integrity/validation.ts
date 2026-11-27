@@ -8,6 +8,7 @@ const BlankResistanceSchema = z.object({
 
 const BarrierResultItemSchema = z.object({
     sample_name: z.string().optional(),
+    type: z.string().optional(),
     avg: z.number().optional(),
     std: z.number().optional(),
     sem: z.number().optional(),
@@ -23,6 +24,7 @@ const BarrierIntegritySchema = z.object({
     membrane_area: z.number().optional(),
     blank_resistance: BlankResistanceSchema.optional(),
     groups: z.array(z.string()).optional(),
+    group_types: z.record(z.string(), z.any()).optional(),
     raw_resistance: z.record(z.string(), z.any()).optional(),
     sample_minus_blank: z.record(z.string(), z.any()).optional(),
     teer_values: z.record(z.string(), z.any()).optional(),

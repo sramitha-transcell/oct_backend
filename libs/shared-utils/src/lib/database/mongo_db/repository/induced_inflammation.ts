@@ -75,6 +75,7 @@ const buildInducedInflammationAggregationPipeline = (
                             id: '$project_details.id',
                             project_name: '$project_details.project_name',
                             project_unique_id: '$project_details.project_unique_id',
+                            batch_no: '$project_details.batch_no',
                             experimental_model: '$project_details.experimental_model',
                             test_drug: '$project_details.test_drug',
                             reference_drug: '$project_details.reference_drug',

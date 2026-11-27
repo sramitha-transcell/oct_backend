@@ -6,6 +6,7 @@ const projectSchema = new mongoose.Schema(
     id: { type: Number, unique: true },
     project_name:{ type: String },
     project_unique_id: { type: String },
+    batch_no: { type: String },
     experimental_model: { type: String },
     test_drug: { type: String },
     reference_drug: { type: String },

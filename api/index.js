@@ -75,14 +75,14 @@ function setEnv(env_data) {
 var env_default = GlobalEnv;
 
 // apps/backend_service/src/main.ts
-import express16 from "express";
+import express17 from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import logger from "morgan";
 import axios2 from "axios";
 
 // apps/backend_service/src/router.ts
-import express15 from "express";
+import express16 from "express";
 
 // apps/backend_service/src/controllers/project/router.ts
 import express from "express";
@@ -599,6 +599,7 @@ var projectSchema = new mongoose3.Schema(
     id: { type: Number, unique: true },
     project_name: { type: String },
     project_unique_id: { type: String },
+    batch_no: { type: String },
     experimental_model: { type: String },
     test_drug: { type: String },
     reference_drug: { type: String },
@@ -629,25 +630,80 @@ var replicatesSchema = new mongoose4.Schema(
     loading_control_images: { type: Number, default: 1 },
     error_bars: { type: mongoose4.Schema.Types.Mixed, default: null }
   },
-  { _id: false, strict: false }
+  { _id: false }
+);
+var laneResultSchema = new mongoose4.Schema(
+  {
+    lane_no: { type: Number },
+    lane_name: { type: String },
+    target_intensity: { type: Number },
+    loading_control_intensity: { type: Number },
+    fold_change: { type: Number },
+    fold_change_sd: { type: Number, default: null },
+    rank: { type: Number },
+    target_detected: { type: Boolean },
+    loading_control_detected: { type: Boolean }
+  },
+  { _id: false }
+);
+var imageSchema = new mongoose4.Schema(
+  {
+    mime_type: { type: String },
+    source: { type: String },
+    link: { type: String },
+    image_base64: { type: mongoose4.Schema.Types.Mixed, default: null }
+  },
+  { _id: false }
+);
+var imagesSchema = new mongoose4.Schema(
+  {
+    fold_change: imageSchema,
+    target_lane_detection: imageSchema,
+    loading_control_lane_detection: imageSchema
+  },
+  { _id: false }
+);
+var inputImagesSchema = new mongoose4.Schema(
+  {
+    target_images: [{ type: String }],
+    loading_control_images: [{ type: String }]
+  },
+  { _id: false }
+);
+var growthFactorResultsSchema = new mongoose4.Schema(
+  {
+    VEGF: [laneResultSchema],
+    "TGF-\u03B21": [laneResultSchema],
+    EGF: [laneResultSchema],
+    KGF: [laneResultSchema]
+  },
+  { _id: false }
+);
+var growthFactorResultSchema = new mongoose4.Schema(
+  {
+    calculation_method: { type: String },
+    target_name: { type: String },
+    number_of_lanes: { type: Number },
+    lane_names: [{ type: String }],
+    selected_lanes: [{ type: Number }],
+    replicates: replicatesSchema,
+    intensity_unit: { type: String },
+    results: growthFactorResultsSchema,
+    images: imagesSchema,
+    input_images: inputImagesSchema,
+    lane_detection_note: { type: String },
+    warnings: [{ type: String }]
+  },
+  { _id: false }
 );
 var growthFactorQuantificationSchema = new mongoose4.Schema(
   {
     id: { type: Number, unique: true },
     project_id: { type: Number },
-    category: { type: String, default: "VEGF" },
-    calculation_method: { type: String },
-    target_name: { type: String, default: "VEGF" },
-    number_of_lanes: { type: Number },
-    lane_names: [{ type: String }],
-    selected_lanes: [{ type: mongoose4.Schema.Types.Mixed }],
-    replicates: replicatesSchema,
-    intensity_unit: { type: String },
-    results: { type: mongoose4.Schema.Types.Mixed, default: {} },
-    images: { type: mongoose4.Schema.Types.Mixed, default: {} },
-    input_images: { type: mongoose4.Schema.Types.Mixed, default: {} },
-    lane_detection_note: { type: String },
-    warnings: [{ type: mongoose4.Schema.Types.Mixed }],
+    VEGF: growthFactorResultSchema,
+    "TGF-\u03B21": growthFactorResultSchema,
+    EGF: growthFactorResultSchema,
+    KGF: growthFactorResultSchema,
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -661,7 +717,7 @@ growthFactorQuantificationSchema.pre("save", async function() {
     this.id = latestDocument ? latestDocument.id + 1 : 1;
   }
 });
-growthFactorQuantificationSchema.index({ id: 1, createdAt: -1, category: 1, project_id: 1 });
+growthFactorQuantificationSchema.index({ id: 1, createdAt: -1, project_id: 1 });
 growthFactorQuantificationSchema.plugin(mongoosePaginate2);
 var GrowthFactorQuantification = mongoose4.model(
   "growth_factor_quantification",
@@ -978,6 +1034,7 @@ var blankResistanceSchema = new mongoose11.Schema(
 var barrierResultItemSchema = new mongoose11.Schema(
   {
     sample_name: { type: String },
+    type: { type: String },
     avg: { type: Number },
     std: { type: Number },
     sem: { type: Number },
@@ -995,6 +1052,7 @@ var barrierIntegritySchema = new mongoose11.Schema(
     membrane_area: { type: Number },
     blank_resistance: blankResistanceSchema,
     groups: [{ type: String }],
+    group_types: { type: mongoose11.Schema.Types.Mixed, default: {} },
     raw_resistance: { type: mongoose11.Schema.Types.Mixed, default: {} },
     sample_minus_blank: { type: mongoose11.Schema.Types.Mixed, default: {} },
     teer_values: { type: mongoose11.Schema.Types.Mixed, default: {} },
@@ -1176,19 +1234,10 @@ var buildGrowthFactorAggregationPipeline = (query, sort, skip, limit) => {
         _id: 0,
         id: "$id",
         project_id: "$project_id",
-        category: "$category",
-        target_name: { $ifNull: ["$target_name", "$category"] },
-        calculation_method: "$calculation_method",
-        number_of_lanes: "$number_of_lanes",
-        lane_names: "$lane_names",
-        selected_lanes: "$selected_lanes",
-        replicates: "$replicates",
-        intensity_unit: "$intensity_unit",
-        results: "$results",
-        images: "$images",
-        input_images: "$input_images",
-        lane_detection_note: "$lane_detection_note",
-        warnings: "$warnings",
+        VEGF: "$VEGF",
+        "TGF-\u03B21": "$TGF-\u03B21",
+        EGF: "$EGF",
+        KGF: "$KGF",
         status: "$status",
         is_active: "$is_active",
         created_by_id: "$created_by_id",
@@ -1202,6 +1251,7 @@ var buildGrowthFactorAggregationPipeline = (query, sort, skip, limit) => {
               id: "$project_details.id",
               project_name: "$project_details.project_name",
               project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
               experimental_model: "$project_details.experimental_model",
               test_drug: "$project_details.test_drug",
               reference_drug: "$project_details.reference_drug",
@@ -1251,10 +1301,30 @@ var ListGrowthFactorQuantification = async (query, per_page, page_no, sort) => {
       return cond;
     });
   }
+  if (normalizedQuery.batch_no !== void 0) {
+    const rawBatchNo = String(normalizedQuery.batch_no).trim();
+    delete normalizedQuery.batch_no;
+    if (rawBatchNo) {
+      const escapedBatchNo = rawBatchNo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const matchingProjects = await Project.find(
+        { batch_no: { $regex: escapedBatchNo, $options: "i" } },
+        { id: 1 }
+      ).lean();
+      const matchingProjectIds = matchingProjects.map((p) => p.id).filter((id) => id !== void 0 && id !== null);
+      if (normalizedQuery.project_id !== void 0) {
+        const requestedId = Number(normalizedQuery.project_id);
+        if (!matchingProjectIds.includes(requestedId)) {
+          normalizedQuery.project_id = { $in: [] };
+        }
+      } else {
+        normalizedQuery.project_id = { $in: matchingProjectIds };
+      }
+    }
+  }
   const total_record = await GrowthFactorQuantification.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await GrowthFactorQuantification.aggregate(
-      buildGrowthFactorAggregationPipeline(query, sort)
+      buildGrowthFactorAggregationPipeline(normalizedQuery, sort)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -1266,7 +1336,7 @@ var ListGrowthFactorQuantification = async (query, per_page, page_no, sort) => {
   }
   const skip_record = (page_no - 1) * per_page;
   const resp = await GrowthFactorQuantification.aggregate(
-    buildGrowthFactorAggregationPipeline(query, sort, skip_record, per_page)
+    buildGrowthFactorAggregationPipeline(normalizedQuery, sort, skip_record, per_page)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
@@ -1373,6 +1443,7 @@ var buildNociceptionAssayAggregationPipeline = (query, sort, skip, limit) => {
               id: "$project_details.id",
               project_name: "$project_details.project_name",
               project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
               experimental_model: "$project_details.experimental_model",
               test_drug: "$project_details.test_drug",
               reference_drug: "$project_details.reference_drug",
@@ -1530,6 +1601,7 @@ var buildAdventitiousAgentsAggregationPipeline = (query, sort, skip, limit) => {
               id: "$project_details.id",
               project_name: "$project_details.project_name",
               project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
               experimental_model: "$project_details.experimental_model",
               test_drug: "$project_details.test_drug",
               reference_drug: "$project_details.reference_drug",
@@ -1653,6 +1725,7 @@ var buildWoundHealingAggregationPipeline = (query, sort, skip, limit) => {
               id: "$project_details.id",
               project_name: "$project_details.project_name",
               project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
               experimental_model: "$project_details.experimental_model",
               test_drug: "$project_details.test_drug",
               reference_drug: "$project_details.reference_drug",
@@ -1799,6 +1872,7 @@ var buildHypersensitivityAggregationPipeline = (query, sort, skip, limit) => {
               id: "$project_details.id",
               project_name: "$project_details.project_name",
               project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
               experimental_model: "$project_details.experimental_model",
               test_drug: "$project_details.test_drug",
               reference_drug: "$project_details.reference_drug",
@@ -1872,6 +1946,138 @@ var UpsertHypersensitivity = async (query, data) => {
   });
 };
 
+// libs/shared-utils/src/lib/database/mongo_db/repository/induced_inflammation.ts
+var buildInducedInflammationAggregationPipeline = (query, sort, skip, limit) => {
+  const projectCollection = Project.collection.collectionName;
+  const normalizedQuery = { ...query };
+  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
+    normalizedQuery.id = Number(normalizedQuery.id);
+  }
+  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
+    normalizedQuery.project_id = Number(normalizedQuery.project_id);
+  }
+  const pipeline = [
+    { $match: normalizedQuery },
+    {
+      $lookup: {
+        from: projectCollection,
+        localField: "project_id",
+        foreignField: "id",
+        as: "project_details"
+      }
+    },
+    {
+      $unwind: {
+        path: "$project_details",
+        preserveNullAndEmptyArrays: true
+      }
+    },
+    {
+      $project: {
+        _id: 0,
+        id: "$id",
+        project_id: "$project_id",
+        category: "$category",
+        drug_name: "$drug_name",
+        batch_no: "$batch_no",
+        marker: "$marker",
+        dilution_factor: "$dilution_factor",
+        subtract_blank: "$subtract_blank",
+        method: "$method",
+        test_drug_group: "$test_drug_group",
+        reference_drug_group: "$reference_drug_group",
+        available_sample_groups: "$available_sample_groups",
+        warnings: "$warnings",
+        blank: "$blank",
+        n_blank: "$n_blank",
+        relative_potency: "$relative_potency",
+        standard_curve: "$standard_curve",
+        potency_curve: "$potency_curve",
+        samples: "$samples",
+        graphs: "$graphs",
+        exports: "$exports",
+        uploaded_file: "$uploaded_file",
+        meta: "$meta",
+        message: "$message",
+        success: "$success",
+        status: "$status",
+        is_active: "$is_active",
+        created_by_id: "$created_by_id",
+        updated_by_id: "$updated_by_id",
+        createdAt: "$createdAt",
+        updatedAt: "$updatedAt",
+        project: {
+          $cond: {
+            if: { $ifNull: ["$project_details", false] },
+            then: {
+              id: "$project_details.id",
+              project_name: "$project_details.project_name",
+              project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
+              experimental_model: "$project_details.experimental_model",
+              test_drug: "$project_details.test_drug",
+              reference_drug: "$project_details.reference_drug",
+              status: "$project_details.status",
+              is_active: "$project_details.is_active"
+            },
+            else: null
+          }
+        }
+      }
+    }
+  ];
+  if (sort && Object.keys(sort).length) {
+    pipeline.push({ $sort: sort });
+  }
+  if (typeof skip === "number") {
+    pipeline.push({ $skip: skip });
+  }
+  if (typeof limit === "number") {
+    pipeline.push({ $limit: limit });
+  }
+  return pipeline;
+};
+var GetInducedInflammation = async (query) => {
+  const data = await InducedInflammation.aggregate(
+    buildInducedInflammationAggregationPipeline(query, { createdAt: -1 }, 0, 1)
+  ).exec();
+  return data && data.length > 0 ? data[0] : null;
+};
+var ListInducedInflammation = async (query, per_page, page_no, sort) => {
+  const normalizedQuery = { ...query };
+  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
+    normalizedQuery.id = Number(normalizedQuery.id);
+  }
+  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
+    normalizedQuery.project_id = Number(normalizedQuery.project_id);
+  }
+  const total_record = await InducedInflammation.countDocuments(normalizedQuery);
+  if (per_page === -1) {
+    const resp2 = await InducedInflammation.aggregate(
+      buildInducedInflammationAggregationPipeline(query, sort)
+    ).exec();
+    const pagination2 = {
+      per_page: total_record,
+      page_no: 1,
+      total_rows: total_record,
+      total_pages: 1
+    };
+    return { resp: resp2, pagination: pagination2 };
+  }
+  const skip_record = (page_no - 1) * per_page;
+  const resp = await InducedInflammation.aggregate(
+    buildInducedInflammationAggregationPipeline(query, sort, skip_record, per_page)
+  ).exec();
+  const total_pages = Math.ceil(total_record / per_page);
+  const pagination = {
+    per_page,
+    page_no,
+    total_rows: total_record,
+    total_pages
+  };
+  return { resp, pagination };
+};
+
 // libs/shared-utils/src/lib/database/mongo_db/repository/mycoplasma_testing.ts
 var buildMycoplasmaTestingAggregationPipeline = (query, sort, skip, limit) => {
   const projectCollection = Project.collection.collectionName;
@@ -1923,6 +2129,7 @@ var buildMycoplasmaTestingAggregationPipeline = (query, sort, skip, limit) => {
               id: "$project_details.id",
               project_name: "$project_details.project_name",
               project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
               experimental_model: "$project_details.experimental_model",
               test_drug: "$project_details.test_drug",
               reference_drug: "$project_details.reference_drug",
@@ -2036,6 +2243,7 @@ var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit) => {
         membrane_area: "$membrane_area",
         blank_resistance: "$blank_resistance",
         groups: "$groups",
+        group_types: "$group_types",
         raw_resistance: "$raw_resistance",
         sample_minus_blank: "$sample_minus_blank",
         teer_values: "$teer_values",
@@ -2054,6 +2262,7 @@ var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit) => {
               id: "$project_details.id",
               project_name: "$project_details.project_name",
               project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
               experimental_model: "$project_details.experimental_model",
               test_drug: "$project_details.test_drug",
               reference_drug: "$project_details.reference_drug",
@@ -2220,6 +2429,7 @@ var buildFileUploadAggregationPipeline = (query, sort, skip, limit) => {
               id: "$project_details.id",
               project_name: "$project_details.project_name",
               project_unique_id: "$project_details.project_unique_id",
+              batch_no: "$project_details.batch_no",
               experimental_model: "$project_details.experimental_model",
               test_drug: "$project_details.test_drug",
               reference_drug: "$project_details.reference_drug",
@@ -2928,6 +3138,9 @@ var Handler = class {
       if (!(typeof query?.project_name === "undefined")) {
         filterQuery.project_name = { $regex: query?.project_name, $options: "i" };
       }
+      if (!(typeof query?.batch_no === "undefined")) {
+        filterQuery.batch_no = query?.batch_no;
+      }
       if (and_conditions.length > 0)
         filterQuery = { "$and": and_conditions };
       let sort = { "createdAt": -1 };
@@ -3019,6 +3232,7 @@ import { z } from "zod";
 var ProjectSchema = z.object({
   project_name: z.string().optional(),
   project_unique_id: z.string().optional(),
+  batch_no: z.string().optional(),
   experimental_model: z.string().optional(),
   test_drug: z.string().optional(),
   reference_drug: z.string().optional(),
@@ -3135,16 +3349,17 @@ var service_default2 = GrowthFactorQuantificationService;
 // apps/backend_service/src/controllers/mechanistic_analysis/growth_factor_quantification/handler.ts
 var newService2 = new service_default2();
 var jsonWebToken2 = new JsonWebToken();
+var growthFactorNames = ["VEGF", "TGF-\u03B21", "EGF", "KGF"];
 function normalizePayload(body, query) {
-  if (!body || typeof body !== "object") {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     body = {};
   }
   if (body.data && typeof body.data === "object" && !Array.isArray(body.data)) {
+    const { data, ...commonFields } = body;
     body = {
-      ...body.data,
-      ...body
+      ...data,
+      ...commonFields
     };
-    delete body.data;
   }
   if ((body.project_id === void 0 || body.project_id === null || body.project_id === "") && query?.project_id) {
     body.project_id = isNaN(Number(query.project_id)) ? query.project_id : Number(query.project_id);
@@ -3152,61 +3367,21 @@ function normalizePayload(body, query) {
   if (body.project_id !== void 0 && body.project_id !== null && !isNaN(Number(body.project_id))) {
     body.project_id = Number(body.project_id);
   }
-  if (!body.category && query?.category) {
-    body.category = query.category;
-  }
-  if (!body.target_name && query?.target_name) {
-    body.target_name = query.target_name;
-  }
   if (body.id !== void 0 && body.id !== null && !isNaN(Number(body.id))) {
     body.id = Number(body.id);
   }
-  if (body.target_name && !body.category) {
-    body.category = body.target_name;
-  } else if (body.category && !body.target_name) {
-    body.target_name = body.category;
-  }
-  if (!body.category) {
-    body.category = "VEGF";
-    body.target_name = "VEGF";
-  }
-  if (body.number_of_lanes === void 0) {
-    if (Array.isArray(body.results)) {
-      body.number_of_lanes = body.results.length;
-    } else if (body.results && typeof body.results === "object") {
-      const firstKey = Object.keys(body.results)[0];
-      if (firstKey && Array.isArray(body.results[firstKey])) {
-        body.number_of_lanes = body.results[firstKey].length;
-      }
-    } else if (Array.isArray(body.lane_names)) {
-      body.number_of_lanes = body.lane_names.length;
-    }
-  } else if (!isNaN(Number(body.number_of_lanes))) {
-    body.number_of_lanes = Number(body.number_of_lanes);
-  }
-  if (!body.lane_names || !Array.isArray(body.lane_names)) {
-    if (body.results && typeof body.results === "object") {
-      const firstKey = Object.keys(body.results)[0];
-      if (firstKey && Array.isArray(body.results[firstKey])) {
-        body.lane_names = body.results[firstKey].map((r, idx) => r.lane_name || `Lane ${idx + 1}`);
-      }
-    }
-  }
-  if (!body.selected_lanes || !Array.isArray(body.selected_lanes)) {
-    if (body.number_of_lanes) {
-      body.selected_lanes = Array.from({ length: body.number_of_lanes }, (_, i) => i + 1);
-    }
-  }
-  if (!body.warnings || !Array.isArray(body.warnings)) {
-    body.warnings = [];
-  }
-  if (body.status === void 0) {
-    body.status = "completed";
-  }
-  if (body.is_active === void 0) {
-    body.is_active = true;
-  }
   return body;
+}
+function getTargetFilter(target) {
+  if (!target) {
+    return void 0;
+  }
+  const matchedTarget = growthFactorNames.find((name) => name.toLowerCase() === String(target).toLowerCase());
+  return { [matchedTarget || "__unknown_growth_factor__"]: { $exists: true } };
+}
+function addTargetFilter(query, target) {
+  const targetFilter = getTargetFilter(target);
+  return targetFilter ? { $and: [query, targetFilter] } : query;
 }
 var Handler2 = class {
   async create(req, res, next) {
@@ -3255,25 +3430,13 @@ var Handler2 = class {
       let query = {};
       if (body?.id !== void 0 && !isNaN(Number(body.id))) {
         query = { id: Number(body.id) };
-      } else if (body?.project_id !== void 0 && (body?.category || body?.target_name)) {
-        const targetVal = body.category || body.target_name;
-        query = {
-          $and: [
-            { project_id: Number(body.project_id) },
-            {
-              $or: [
-                { category: targetVal },
-                { category: targetVal.toLowerCase() },
-                { target_name: targetVal },
-                { target_name: new RegExp(`^${targetVal}$`, "i") }
-              ]
-            }
-          ]
-        };
       } else if (body?.project_id !== void 0) {
         query = { project_id: Number(body.project_id) };
       } else {
-        query = { category: body?.category };
+        query = {};
+      }
+      if (body?.id === void 0) {
+        query = addTargetFilter(query, reqQuery?.target_name || reqQuery?.category);
       }
       let resp = await newService2.upsert(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "GrowthFactorQuantification Upserted Successfully"));
@@ -3340,23 +3503,7 @@ var Handler2 = class {
       } else {
         query = { id: idParam };
       }
-      if (reqQuery?.category || reqQuery?.target_name) {
-        const target = reqQuery.target_name || reqQuery.category;
-        const targetCondition = {
-          $or: [
-            { category: target },
-            { category: target.toLowerCase() },
-            { target_name: target },
-            { target_name: new RegExp(`^${target}$`, "i") }
-          ]
-        };
-        query = {
-          $and: [
-            query,
-            targetCondition
-          ]
-        };
-      }
+      query = addTargetFilter(query, reqQuery?.target_name || reqQuery?.category);
       let resp = await newService2.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "GrowthFactorQuantification Retrieved Successfully"));
@@ -3379,18 +3526,13 @@ var Handler2 = class {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
       if (query?.category || query?.target_name) {
-        const target = query.target_name || query.category;
-        and_conditions.push({
-          $or: [
-            { category: target },
-            { category: target.toLowerCase() },
-            { target_name: target },
-            { target_name: new RegExp(`^${target}$`, "i") }
-          ]
-        });
+        and_conditions.push(getTargetFilter(query.target_name || query.category));
       }
       if (!(typeof query?.project_id === "undefined")) {
         filterQuery.project_id = isNaN(Number(query?.project_id)) ? query?.project_id : Number(query?.project_id);
+      }
+      if (query?.batch_no !== void 0 && String(query.batch_no).trim() !== "") {
+        filterQuery.batch_no = String(query.batch_no).trim();
       }
       if (!(typeof query?.status === "undefined")) {
         filterQuery.status = query?.status;
@@ -3418,41 +3560,74 @@ var handler_default2 = Handler2;
 
 // apps/backend_service/src/controllers/mechanistic_analysis/growth_factor_quantification/validation.ts
 import { z as z2 } from "zod";
-var ReplicatesSchema = z2.object({
-  target_images: z2.number().optional(),
-  loading_control_images: z2.number().optional(),
-  error_bars: z2.any().nullable().optional()
-}).passthrough();
+var LaneResultSchema = z2.object({
+  lane_no: z2.number(),
+  lane_name: z2.string(),
+  target_intensity: z2.number(),
+  loading_control_intensity: z2.number(),
+  fold_change: z2.number(),
+  fold_change_sd: z2.number().nullable(),
+  rank: z2.number(),
+  target_detected: z2.boolean(),
+  loading_control_detected: z2.boolean()
+}).strict();
+var ImageSchema = z2.object({
+  mime_type: z2.string(),
+  source: z2.string(),
+  link: z2.string().nullable(),
+  image_base64: z2.string().nullable()
+}).strict();
+var GrowthFactorSchema = z2.object({
+  calculation_method: z2.string(),
+  target_name: z2.string(),
+  number_of_lanes: z2.number(),
+  lane_names: z2.array(z2.string()),
+  selected_lanes: z2.array(z2.number()),
+  replicates: z2.object({
+    target_images: z2.number(),
+    loading_control_images: z2.number(),
+    error_bars: z2.union([z2.number(), z2.string()]).nullable()
+  }).strict(),
+  intensity_unit: z2.string(),
+  results: z2.record(z2.string(), z2.array(LaneResultSchema)),
+  images: z2.object({
+    fold_change: ImageSchema,
+    target_lane_detection: ImageSchema,
+    loading_control_lane_detection: ImageSchema
+  }).strict(),
+  input_images: z2.object({
+    target_images: z2.array(z2.string()),
+    loading_control_images: z2.array(z2.string())
+  }).strict(),
+  lane_detection_note: z2.string(),
+  warnings: z2.array(z2.string())
+}).strict();
 var GrowthFactorQuantificationSchema = z2.object({
   id: z2.union([z2.number(), z2.string()]).optional(),
   project_id: z2.union([z2.number(), z2.string()]).optional(),
-  category: z2.string().optional(),
-  target_name: z2.string().optional(),
-  calculation_method: z2.string().optional(),
-  number_of_lanes: z2.union([z2.number(), z2.string()]).optional(),
-  lane_names: z2.array(z2.string()).optional(),
-  selected_lanes: z2.array(z2.union([z2.number(), z2.string()])).optional(),
-  replicates: ReplicatesSchema.optional(),
-  intensity_unit: z2.string().optional(),
-  results: z2.any().optional(),
-  images: z2.any().optional(),
-  input_images: z2.any().optional(),
-  lane_detection_note: z2.string().optional(),
-  warnings: z2.array(z2.any()).optional(),
+  VEGF: GrowthFactorSchema.optional(),
+  "TGF-\u03B21": GrowthFactorSchema.optional(),
+  EGF: GrowthFactorSchema.optional(),
+  KGF: GrowthFactorSchema.optional(),
   status: z2.string().optional(),
-  is_active: z2.boolean().optional()
-}).passthrough();
+  is_active: z2.boolean().optional(),
+  created_by_id: z2.union([z2.number(), z2.string()]).optional(),
+  updated_by_id: z2.union([z2.number(), z2.string()]).optional(),
+  createdAt: z2.union([z2.string(), z2.date()]).optional(),
+  updatedAt: z2.union([z2.string(), z2.date()]).optional()
+}).strict();
 function validateGrowthFactorQuantification(req, res, next) {
-  let payloadToValidate = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) && !req.body.target_name && !req.body.category ? { ...req.body.data, ...req.body } : req.body;
-  if (!payloadToValidate || typeof payloadToValidate !== "object") {
-    payloadToValidate = {};
+  let payloadToValidate = req.body;
+  if (payloadToValidate?.data && typeof payloadToValidate.data === "object" && !Array.isArray(payloadToValidate.data)) {
+    const { data, ...commonFields } = payloadToValidate;
+    payloadToValidate = { ...data, ...commonFields };
   }
-  if (!payloadToValidate.category && payloadToValidate.target_name) {
-    payloadToValidate.category = payloadToValidate.target_name;
+  if (!payloadToValidate || typeof payloadToValidate !== "object" || Array.isArray(payloadToValidate)) {
+    payloadToValidate = {};
   }
   const result = GrowthFactorQuantificationSchema.safeParse(payloadToValidate);
   if (!result.success) {
-    const issues = result?.error?.issues || [];
+    const issues = result.error.issues || [];
     return res.status(500).json(apiResponse.FAILURE_RESP({}, issues, "Validation Failed"));
   }
   return next();
@@ -4096,10 +4271,276 @@ router5.get("", authentication, newHandler4.list);
 var router_default5 = router5;
 
 // apps/backend_service/src/controllers/safety_assessment/router.ts
-import express8 from "express";
+import express9 from "express";
+
+// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/router.ts
+import express6 from "express";
+
+// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/service.ts
+var InducedInflammationService = class {
+  async create(data) {
+    try {
+      return await createDocument(InducedInflammation, data);
+    } catch (err) {
+      console.log("Error ====>>>", err);
+      throw err;
+    }
+  }
+  async upsert(query, data) {
+    try {
+      return await upsertDocument(InducedInflammation, query, data);
+    } catch (err) {
+      console.log("Error ====>>>", err);
+      throw err;
+    }
+  }
+  async update(query, data) {
+    try {
+      return await updateDocument(InducedInflammation, query, data);
+    } catch (err) {
+      console.log("Error ====>>>", err);
+      throw err;
+    }
+  }
+  async delete(query) {
+    try {
+      return await deleteDocument(InducedInflammation, query);
+    } catch (err) {
+      console.log("Error ====>>>", err);
+      throw err;
+    }
+  }
+  async get(query) {
+    try {
+      return await GetInducedInflammation(query);
+    } catch (err) {
+      console.log("Error ====>>>", err);
+      throw err;
+    }
+  }
+  async list(query, per_page, page_no, sort) {
+    try {
+      return await ListInducedInflammation(query, per_page, page_no, sort);
+    } catch (err) {
+      console.log("Error ====>>>", err);
+      throw err;
+    }
+  }
+};
+var service_default5 = InducedInflammationService;
+
+// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/handler.ts
+var newService5 = new service_default5();
+var jsonWebToken5 = new JsonWebToken();
+var Handler5 = class {
+  async create(req, res, next) {
+    try {
+      let { body, headers, query } = req;
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            let decoded = await jsonWebToken5.verify(token);
+            body.created_by_id = decoded?.ID;
+          } catch {
+          }
+        }
+      }
+      if (!body?.project_id && query?.project_id) {
+        body.project_id = query.project_id;
+      }
+      if (!body?.category) {
+        body.category = "safety_assessment";
+      }
+      body.is_active = true;
+      body.createdAt = /* @__PURE__ */ new Date();
+      let resp = await newService5.create(body);
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Created Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+  async upsert(req, res, next) {
+    try {
+      let { body } = req;
+      body.updatedAt = /* @__PURE__ */ new Date();
+      let query = {};
+      if (body?.id) {
+        query.id = body.id;
+      } else if (body?.category && body?.project_id) {
+        query = {
+          "$and": [
+            { "category": body?.category },
+            { "project_id": body?.project_id }
+          ]
+        };
+      } else if (body?.project_id) {
+        query = {
+          "$and": [
+            { "category": body?.category || "safety_assessment" },
+            { "project_id": body?.project_id }
+          ]
+        };
+      } else {
+        query = { "category": body?.category || "safety_assessment" };
+      }
+      let resp = await newService5.upsert(query, body);
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Upserted Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+  async update(req, res, next) {
+    try {
+      let { body, params } = req;
+      body.updatedAt = /* @__PURE__ */ new Date();
+      let query = {
+        "id": params?.id
+      };
+      let resp = await newService5.update(query, body);
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Updated Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+  async delete(req, res, next) {
+    try {
+      let { params } = req;
+      let query = {
+        "id": params?.id
+      };
+      let resp = await newService5.delete(query);
+      return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Deleted Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+  async get(req, res, next) {
+    try {
+      let { params } = req;
+      let query = {
+        "id": params?.id
+      };
+      let resp = await newService5.get(query);
+      if (resp) {
+        return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "InducedInflammation Retrieved Successfully"));
+      } else {
+        return res.status(404).json(apiResponse.FAILURE_RESP({}, {
+          name: "Record Not Found Error",
+          message: `Record Not Found`
+        }, "Record Not Found"));
+      }
+    } catch (err) {
+      next(err);
+    }
+  }
+  async list(req, res, next) {
+    try {
+      let { query } = req;
+      let filterQuery = {};
+      let and_conditions = [];
+      if (!(typeof query?.is_active === "undefined")) {
+        filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
+      }
+      if (!(typeof query?.category === "undefined")) {
+        filterQuery.category = query?.category;
+      }
+      if (!(typeof query?.project_id === "undefined")) {
+        filterQuery.project_id = isNaN(Number(query?.project_id)) ? query?.project_id : Number(query?.project_id);
+      }
+      if (!(typeof query?.status === "undefined")) {
+        filterQuery.status = query?.status;
+      }
+      if (!(typeof query?.drug_name === "undefined")) {
+        filterQuery.drug_name = { $regex: query?.drug_name, $options: "i" };
+      }
+      if (!(typeof query?.batch_no === "undefined")) {
+        filterQuery.batch_no = query?.batch_no;
+      }
+      if (!(typeof query?.marker === "undefined")) {
+        filterQuery.marker = query?.marker;
+      }
+      let sort = { "createdAt": -1 };
+      let per_page = parseInt(query?.per_page) || -1;
+      let page_no = 1;
+      if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
+        page_no = parseInt(query?.page_no);
+      }
+      if (and_conditions.length > 0)
+        filterQuery = { "$and": and_conditions };
+      let resp = await newService5.list(filterQuery, per_page, page_no, sort);
+      return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "InducedInflammation retrieved Successfully"));
+    } catch (err) {
+      next(err);
+    }
+  }
+};
+var handler_default5 = Handler5;
+
+// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/validation.ts
+import { z as z5 } from "zod";
+var RelativePotencySchema = z5.object({
+  value: z5.number().optional(),
+  unit: z5.string().optional(),
+  method: z5.string().optional()
+}).passthrough();
+var StandardCurveSchema = z5.object({
+  parameters: z5.any().optional(),
+  table: z5.array(z5.any()).optional()
+}).passthrough();
+var PotencyCurveSchema = z5.object({
+  parameters: z5.any().optional(),
+  table: z5.array(z5.any()).optional()
+}).passthrough();
+var InducedInflammationSchema = z5.object({
+  project_id: z5.union([z5.number(), z5.string()]).optional(),
+  category: z5.string().optional(),
+  drug_name: z5.string().optional(),
+  batch_no: z5.string().optional(),
+  marker: z5.string().optional(),
+  dilution_factor: z5.number().optional(),
+  subtract_blank: z5.boolean().optional(),
+  method: z5.string().optional(),
+  test_drug_group: z5.string().optional(),
+  reference_drug_group: z5.string().optional(),
+  available_sample_groups: z5.array(z5.string()).optional(),
+  warnings: z5.array(z5.any()).optional(),
+  blank: z5.number().optional(),
+  n_blank: z5.number().optional(),
+  relative_potency: RelativePotencySchema.optional(),
+  standard_curve: StandardCurveSchema.optional(),
+  potency_curve: PotencyCurveSchema.optional(),
+  samples: z5.array(z5.any()).optional(),
+  graphs: z5.any().optional(),
+  exports: z5.any().optional(),
+  uploaded_file: z5.any().optional(),
+  message: z5.string().optional(),
+  success: z5.boolean().optional(),
+  status: z5.string().optional(),
+  is_active: z5.boolean().optional()
+}).passthrough();
+function validateInducedInflammation(req, res, next) {
+  const result = InducedInflammationSchema.safeParse(req.body);
+  if (!result.success) {
+    const issues = result?.error?.issues || [];
+    return res.status(500).json(apiResponse.FAILURE_RESP({}, issues, "Validation Failed"));
+  }
+  return next();
+}
+
+// apps/backend_service/src/controllers/safety_assessment/induced_inflammation/router.ts
+var newHandler5 = new handler_default5();
+var router6 = express6.Router();
+router6.post("/create", authentication, validateInducedInflammation, newHandler5.create);
+router6.post("/:id/update", authentication, validateInducedInflammation, newHandler5.update);
+router6.post("/upsert", authentication, validateInducedInflammation, newHandler5.upsert);
+router6.delete("/:id/delete", authentication, newHandler5.delete);
+router6.get("/:id", authentication, newHandler5.get);
+router6.get("", authentication, newHandler5.list);
+var router_default6 = router6;
 
 // apps/backend_service/src/controllers/safety_assessment/hypersensitivity/router.ts
-import express6 from "express";
+import express7 from "express";
 
 // apps/backend_service/src/controllers/safety_assessment/hypersensitivity/service.ts
 var HypersensitivityService = class {
@@ -4152,11 +4593,11 @@ var HypersensitivityService = class {
     }
   }
 };
-var service_default5 = HypersensitivityService;
+var service_default6 = HypersensitivityService;
 
 // apps/backend_service/src/controllers/safety_assessment/hypersensitivity/handler.ts
-var newService5 = new service_default5();
-var jsonWebToken5 = new JsonWebToken();
+var newService6 = new service_default6();
+var jsonWebToken6 = new JsonWebToken();
 function normalizePayload3(body, query) {
   if (!body || typeof body !== "object") {
     body = {};
@@ -4182,7 +4623,7 @@ function normalizePayload3(body, query) {
   }
   return body;
 }
-var Handler5 = class {
+var Handler6 = class {
   async create(req, res, next) {
     try {
       let { body, headers, query } = req;
@@ -4191,7 +4632,7 @@ var Handler5 = class {
         let token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            decoded = await jsonWebToken5.verify(token);
+            decoded = await jsonWebToken6.verify(token);
           } catch {
           }
         }
@@ -4202,7 +4643,7 @@ var Handler5 = class {
         body.created_by_id = decoded?.ID;
       }
       body.createdAt = /* @__PURE__ */ new Date();
-      let resp = await newService5.create(body);
+      let resp = await newService6.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Created Successfully"));
     } catch (err) {
       next(err);
@@ -4216,7 +4657,7 @@ var Handler5 = class {
         let token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            decoded = await jsonWebToken5.verify(token);
+            decoded = await jsonWebToken6.verify(token);
           } catch {
           }
         }
@@ -4241,7 +4682,7 @@ var Handler5 = class {
       } else {
         query = { category: body?.category || "hypersensitivity" };
       }
-      let resp = await newService5.upsert(query, body);
+      let resp = await newService6.upsert(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Upserted Successfully"));
     } catch (err) {
       next(err);
@@ -4264,7 +4705,7 @@ var Handler5 = class {
       } else {
         query = { id: idParam };
       }
-      let resp = await newService5.update(query, body);
+      let resp = await newService6.update(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Updated Successfully"));
     } catch (err) {
       next(err);
@@ -4285,7 +4726,7 @@ var Handler5 = class {
       } else {
         query = { id: idParam };
       }
-      let resp = await newService5.delete(query);
+      let resp = await newService6.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Deleted Successfully"));
     } catch (err) {
       next(err);
@@ -4306,7 +4747,7 @@ var Handler5 = class {
       } else {
         query = { id: idParam };
       }
-      let resp = await newService5.get(query);
+      let resp = await newService6.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "Hypersensitivity Retrieved Successfully"));
       } else {
@@ -4350,34 +4791,34 @@ var Handler5 = class {
       }
       if (and_conditions.length > 0)
         filterQuery = { "$and": and_conditions };
-      let resp = await newService5.list(filterQuery, per_page, page_no, sort);
+      let resp = await newService6.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "Hypersensitivity retrieved Successfully"));
     } catch (err) {
       next(err);
     }
   }
 };
-var handler_default5 = Handler5;
+var handler_default6 = Handler6;
 
 // apps/backend_service/src/controllers/safety_assessment/hypersensitivity/validation.ts
-import { z as z5 } from "zod";
-var HypersensitivitySchema = z5.object({
-  id: z5.union([z5.number(), z5.string()]).optional(),
-  project_id: z5.union([z5.number(), z5.string()]).optional(),
-  category: z5.string().optional(),
-  drug_name: z5.string().optional(),
-  batch_no: z5.string().optional(),
-  analysis_types: z5.array(z5.string()).optional(),
-  input_images_received: z5.number().optional(),
-  results: z5.any().optional(),
-  errors: z5.any().optional(),
-  graphs: z5.any().optional(),
-  cd25_file: z5.string().optional(),
-  ifngamma_file: z5.string().optional(),
-  status: z5.string().optional(),
-  is_active: z5.boolean().optional(),
-  created_by_id: z5.number().optional(),
-  updated_by_id: z5.number().optional()
+import { z as z6 } from "zod";
+var HypersensitivitySchema = z6.object({
+  id: z6.union([z6.number(), z6.string()]).optional(),
+  project_id: z6.union([z6.number(), z6.string()]).optional(),
+  category: z6.string().optional(),
+  drug_name: z6.string().optional(),
+  batch_no: z6.string().optional(),
+  analysis_types: z6.array(z6.string()).optional(),
+  input_images_received: z6.number().optional(),
+  results: z6.any().optional(),
+  errors: z6.any().optional(),
+  graphs: z6.any().optional(),
+  cd25_file: z6.string().optional(),
+  ifngamma_file: z6.string().optional(),
+  status: z6.string().optional(),
+  is_active: z6.boolean().optional(),
+  created_by_id: z6.number().optional(),
+  updated_by_id: z6.number().optional()
 }).passthrough();
 function validateHypersensitivity(req, res, next) {
   const payload = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) ? { ...req.body.data, ...req.body } : req.body;
@@ -4390,18 +4831,18 @@ function validateHypersensitivity(req, res, next) {
 }
 
 // apps/backend_service/src/controllers/safety_assessment/hypersensitivity/router.ts
-var newHandler5 = new handler_default5();
-var router6 = express6.Router();
-router6.post("/create", authentication, validateHypersensitivity, newHandler5.create);
-router6.post("/:id/update", authentication, validateHypersensitivity, newHandler5.update);
-router6.post("/upsert", authentication, validateHypersensitivity, newHandler5.upsert);
-router6.delete("/:id/delete", authentication, newHandler5.delete);
-router6.get("/:id", authentication, newHandler5.get);
-router6.get("", authentication, newHandler5.list);
-var router_default6 = router6;
+var newHandler6 = new handler_default6();
+var router7 = express7.Router();
+router7.post("/create", authentication, validateHypersensitivity, newHandler6.create);
+router7.post("/:id/update", authentication, validateHypersensitivity, newHandler6.update);
+router7.post("/upsert", authentication, validateHypersensitivity, newHandler6.upsert);
+router7.delete("/:id/delete", authentication, newHandler6.delete);
+router7.get("/:id", authentication, newHandler6.get);
+router7.get("", authentication, newHandler6.list);
+var router_default7 = router7;
 
 // apps/backend_service/src/controllers/safety_assessment/mycoplasma_testing/router.ts
-import express7 from "express";
+import express8 from "express";
 
 // apps/backend_service/src/controllers/safety_assessment/mycoplasma_testing/service.ts
 var MycoplasmaTestingService = class {
@@ -4454,11 +4895,11 @@ var MycoplasmaTestingService = class {
     }
   }
 };
-var service_default6 = MycoplasmaTestingService;
+var service_default7 = MycoplasmaTestingService;
 
 // apps/backend_service/src/controllers/safety_assessment/mycoplasma_testing/handler.ts
-var newService6 = new service_default6();
-var jsonWebToken6 = new JsonWebToken();
+var newService7 = new service_default7();
+var jsonWebToken7 = new JsonWebToken();
 var normalizeMycoplasmaPayload = (data, query) => {
   if (!data || typeof data !== "object") {
     data = {};
@@ -4504,7 +4945,7 @@ var normalizeMycoplasmaPayload = (data, query) => {
   }
   return data;
 };
-var Handler6 = class {
+var Handler7 = class {
   async create(req, res, next) {
     try {
       let { body, headers, query } = req;
@@ -4513,7 +4954,7 @@ var Handler6 = class {
         let token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            let decoded = await jsonWebToken6.verify(token);
+            let decoded = await jsonWebToken7.verify(token);
             body.created_by_id = decoded?.ID;
           } catch {
           }
@@ -4527,7 +4968,7 @@ var Handler6 = class {
       }
       body.is_active = true;
       body.createdAt = /* @__PURE__ */ new Date();
-      let resp = await newService6.create(body);
+      let resp = await newService7.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "MycoplasmaTesting Created Successfully"));
     } catch (err) {
       next(err);
@@ -4558,7 +4999,7 @@ var Handler6 = class {
       } else {
         filterQuery = { "category": body?.category || "safety_assessment" };
       }
-      let resp = await newService6.upsert(filterQuery, body);
+      let resp = await newService7.upsert(filterQuery, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "MycoplasmaTesting Upserted Successfully"));
     } catch (err) {
       next(err);
@@ -4573,7 +5014,7 @@ var Handler6 = class {
       let filterQuery = {
         "id": targetId
       };
-      let resp = await newService6.update(filterQuery, body);
+      let resp = await newService7.update(filterQuery, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "MycoplasmaTesting Updated Successfully"));
     } catch (err) {
       next(err);
@@ -4585,7 +5026,7 @@ var Handler6 = class {
       let query = {
         "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
       };
-      let resp = await newService6.delete(query);
+      let resp = await newService7.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "MycoplasmaTesting Deleted Successfully"));
     } catch (err) {
       next(err);
@@ -4597,7 +5038,7 @@ var Handler6 = class {
       let query = {
         "id": !isNaN(Number(params?.id)) ? Number(params.id) : params?.id
       };
-      let resp = await newService6.get(query);
+      let resp = await newService7.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "MycoplasmaTesting Retrieved Successfully"));
       } else {
@@ -4638,36 +5079,36 @@ var Handler6 = class {
       }
       if (and_conditions.length > 0)
         filterQuery = { "$and": and_conditions };
-      let resp = await newService6.list(filterQuery, per_page, page_no, sort);
+      let resp = await newService7.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "MycoplasmaTesting retrieved Successfully"));
     } catch (err) {
       next(err);
     }
   }
 };
-var handler_default6 = Handler6;
+var handler_default7 = Handler7;
 
 // apps/backend_service/src/controllers/safety_assessment/mycoplasma_testing/validation.ts
-import { z as z6 } from "zod";
-var ReplicateItemSchema = z6.object({
-  replicate: z6.string().optional(),
-  target_ct: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
-  positive_control_ct: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
-  negative_control_ct: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
-  result: z6.string().optional()
+import { z as z7 } from "zod";
+var ReplicateItemSchema = z7.object({
+  replicate: z7.string().optional(),
+  target_ct: z7.union([z7.number(), z7.string(), z7.null()]).optional(),
+  positive_control_ct: z7.union([z7.number(), z7.string(), z7.null()]).optional(),
+  negative_control_ct: z7.union([z7.number(), z7.string(), z7.null()]).optional(),
+  result: z7.string().optional()
 }).passthrough();
-var MycoplasmaTestingSchema = z6.object({
-  id: z6.union([z6.number(), z6.string()]).optional(),
-  project_id: z6.union([z6.number(), z6.string()]).optional(),
-  category: z6.string().optional(),
-  sample_id: z6.string().optional(),
-  result: z6.string().optional(),
-  replicates: z6.array(ReplicateItemSchema).optional(),
-  internal_control_ct: z6.union([z6.number(), z6.string(), z6.null()]).optional(),
-  extraction_blank: z6.string().nullable().optional(),
-  warnings: z6.array(z6.any()).optional(),
-  status: z6.string().optional(),
-  is_active: z6.boolean().optional()
+var MycoplasmaTestingSchema = z7.object({
+  id: z7.union([z7.number(), z7.string()]).optional(),
+  project_id: z7.union([z7.number(), z7.string()]).optional(),
+  category: z7.string().optional(),
+  sample_id: z7.string().optional(),
+  result: z7.string().optional(),
+  replicates: z7.array(ReplicateItemSchema).optional(),
+  internal_control_ct: z7.union([z7.number(), z7.string(), z7.null()]).optional(),
+  extraction_blank: z7.string().nullable().optional(),
+  warnings: z7.array(z7.any()).optional(),
+  status: z7.string().optional(),
+  is_active: z7.boolean().optional()
 }).passthrough();
 function validateMycoplasmaTesting(req, res, next) {
   const result = MycoplasmaTestingSchema.safeParse(req.body);
@@ -4679,30 +5120,30 @@ function validateMycoplasmaTesting(req, res, next) {
 }
 
 // apps/backend_service/src/controllers/safety_assessment/mycoplasma_testing/router.ts
-var newHandler6 = new handler_default6();
-var router7 = express7.Router();
-router7.post("/create", authentication, validateMycoplasmaTesting, newHandler6.create);
-router7.post("/:id/update", authentication, validateMycoplasmaTesting, newHandler6.update);
-router7.post("/upsert", authentication, validateMycoplasmaTesting, newHandler6.upsert);
-router7.delete("/:id/delete", authentication, newHandler6.delete);
-router7.get("/:id", authentication, newHandler6.get);
-router7.get("", authentication, newHandler6.list);
-var router_default7 = router7;
-
-// apps/backend_service/src/controllers/safety_assessment/router.ts
+var newHandler7 = new handler_default7();
 var router8 = express8.Router();
-router8.use("/adventitious-agents", router_default5);
-router8.use("/adventitious_agents", router_default5);
-router8.use("/induced-inflammation", router_default6);
-router8.use("/induced_inflammation", router_default6);
-router8.use("/hypersensitivity", router_default6);
-router8.use("/mycoplasma-testing", router_default7);
-router8.use("/mycoplasma_testing", router_default7);
-router8.use("/", router_default5);
+router8.post("/create", authentication, validateMycoplasmaTesting, newHandler7.create);
+router8.post("/:id/update", authentication, validateMycoplasmaTesting, newHandler7.update);
+router8.post("/upsert", authentication, validateMycoplasmaTesting, newHandler7.upsert);
+router8.delete("/:id/delete", authentication, newHandler7.delete);
+router8.get("/:id", authentication, newHandler7.get);
+router8.get("", authentication, newHandler7.list);
 var router_default8 = router8;
 
+// apps/backend_service/src/controllers/safety_assessment/router.ts
+var router9 = express9.Router();
+router9.use("/adventitious-agents", router_default5);
+router9.use("/adventitious_agents", router_default5);
+router9.use("/induced-inflammation", router_default6);
+router9.use("/induced_inflammation", router_default6);
+router9.use("/hypersensitivity", router_default7);
+router9.use("/mycoplasma-testing", router_default8);
+router9.use("/mycoplasma_testing", router_default8);
+router9.use("/", router_default5);
+var router_default9 = router9;
+
 // apps/backend_service/src/controllers/efficacy_assessment/wound_healing/router.ts
-import express9 from "express";
+import express10 from "express";
 
 // apps/backend_service/src/controllers/efficacy_assessment/wound_healing/service.ts
 var WoundHealingService = class {
@@ -4755,12 +5196,12 @@ var WoundHealingService = class {
     }
   }
 };
-var service_default7 = WoundHealingService;
+var service_default8 = WoundHealingService;
 
 // apps/backend_service/src/controllers/efficacy_assessment/wound_healing/handler.ts
-var newService7 = new service_default7();
-var jsonWebToken7 = new JsonWebToken();
-var Handler7 = class {
+var newService8 = new service_default8();
+var jsonWebToken8 = new JsonWebToken();
+var Handler8 = class {
   async create(req, res, next) {
     try {
       let { body, headers, query } = req;
@@ -4768,7 +5209,7 @@ var Handler7 = class {
         let token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            let decoded = await jsonWebToken7.verify(token);
+            let decoded = await jsonWebToken8.verify(token);
             body.created_by_id = decoded?.ID;
           } catch {
           }
@@ -4811,7 +5252,7 @@ var Handler7 = class {
       }
       body.is_active = true;
       body.createdAt = /* @__PURE__ */ new Date();
-      let resp = await newService7.create(body);
+      let resp = await newService8.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Created Successfully"));
     } catch (err) {
       next(err);
@@ -4866,7 +5307,7 @@ var Handler7 = class {
       } else {
         query = { "category": body?.category || "efficacy_assessment" };
       }
-      let resp = await newService7.upsert(query, body);
+      let resp = await newService8.upsert(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Upserted Successfully"));
     } catch (err) {
       next(err);
@@ -4904,7 +5345,7 @@ var Handler7 = class {
       let query = {
         "id": params?.id
       };
-      let resp = await newService7.update(query, body);
+      let resp = await newService8.update(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Updated Successfully"));
     } catch (err) {
       next(err);
@@ -4916,7 +5357,7 @@ var Handler7 = class {
       let query = {
         "id": params?.id
       };
-      let resp = await newService7.delete(query);
+      let resp = await newService8.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Deleted Successfully"));
     } catch (err) {
       next(err);
@@ -4928,7 +5369,7 @@ var Handler7 = class {
       let query = {
         "id": params?.id
       };
-      let resp = await newService7.get(query);
+      let resp = await newService8.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Retrieved Successfully"));
       } else {
@@ -4972,66 +5413,66 @@ var Handler7 = class {
       }
       if (and_conditions.length > 0)
         filterQuery = { "$and": and_conditions };
-      let resp = await newService7.list(filterQuery, per_page, page_no, sort);
+      let resp = await newService8.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "WoundHealing retrieved Successfully"));
     } catch (err) {
       next(err);
     }
   }
 };
-var handler_default7 = Handler7;
+var handler_default8 = Handler8;
 
 // apps/backend_service/src/controllers/efficacy_assessment/wound_healing/validation.ts
-import { z as z7 } from "zod";
-var ImageItemSchema = z7.object({
-  image_id: z7.string().optional(),
-  sample_group: z7.string().optional(),
-  time_hours: z7.union([z7.number(), z7.array(z7.number()), z7.string()]).optional(),
-  filename: z7.string().optional(),
-  mime_type: z7.string().optional(),
-  encoding: z7.string().optional(),
-  image_base64: z7.string().optional(),
-  image_urls: z7.array(z7.string()).optional(),
-  image_url: z7.string().optional(),
-  width: z7.number().optional(),
-  height: z7.number().optional(),
-  detected_format: z7.string().optional()
+import { z as z8 } from "zod";
+var ImageItemSchema = z8.object({
+  image_id: z8.string().optional(),
+  sample_group: z8.string().optional(),
+  time_hours: z8.union([z8.number(), z8.array(z8.number()), z8.string()]).optional(),
+  filename: z8.string().optional(),
+  mime_type: z8.string().optional(),
+  encoding: z8.string().optional(),
+  image_base64: z8.string().optional(),
+  image_urls: z8.array(z8.string()).optional(),
+  image_url: z8.string().optional(),
+  width: z8.number().optional(),
+  height: z8.number().optional(),
+  detected_format: z8.string().optional()
 }).passthrough();
-var WoundHealingDataSchema = z7.object({
-  analysis_type: z7.string().optional(),
-  patient_id: z7.string().optional(),
-  calculation_method: z7.any().optional(),
-  app_inputs: z7.any().optional(),
-  image_count: z7.number().optional(),
-  images: z7.array(ImageItemSchema).optional(),
-  results: z7.any().optional(),
-  graphs: z7.any().optional(),
-  detected_wound_images: z7.any().optional(),
-  output_images: z7.any().optional()
+var WoundHealingDataSchema = z8.object({
+  analysis_type: z8.string().optional(),
+  patient_id: z8.string().optional(),
+  calculation_method: z8.any().optional(),
+  app_inputs: z8.any().optional(),
+  image_count: z8.number().optional(),
+  images: z8.array(ImageItemSchema).optional(),
+  results: z8.any().optional(),
+  graphs: z8.any().optional(),
+  detected_wound_images: z8.any().optional(),
+  output_images: z8.any().optional()
 }).passthrough();
-var MetaSchema = z7.object({
-  status: z7.any().optional(),
-  message: z7.string().optional()
+var MetaSchema = z8.object({
+  status: z8.any().optional(),
+  message: z8.string().optional()
 }).passthrough();
-var WoundHealingSchema = z7.object({
-  project_id: z7.union([z7.number(), z7.string()]).optional(),
-  category: z7.string().optional(),
+var WoundHealingSchema = z8.object({
+  project_id: z8.union([z8.number(), z8.string()]).optional(),
+  category: z8.string().optional(),
   meta: MetaSchema.optional(),
   data: WoundHealingDataSchema.optional(),
-  analysis_type: z7.string().optional(),
-  patient_id: z7.string().optional(),
-  calculation_method: z7.any().optional(),
-  app_inputs: z7.any().optional(),
-  image_count: z7.number().optional(),
-  images: z7.array(ImageItemSchema).optional(),
-  results: z7.any().optional(),
-  graphs: z7.any().optional(),
-  detected_wound_images: z7.any().optional(),
-  output_images: z7.any().optional(),
-  message: z7.string().optional(),
-  success: z7.boolean().optional(),
-  status: z7.string().optional(),
-  is_active: z7.boolean().optional()
+  analysis_type: z8.string().optional(),
+  patient_id: z8.string().optional(),
+  calculation_method: z8.any().optional(),
+  app_inputs: z8.any().optional(),
+  image_count: z8.number().optional(),
+  images: z8.array(ImageItemSchema).optional(),
+  results: z8.any().optional(),
+  graphs: z8.any().optional(),
+  detected_wound_images: z8.any().optional(),
+  output_images: z8.any().optional(),
+  message: z8.string().optional(),
+  success: z8.boolean().optional(),
+  status: z8.string().optional(),
+  is_active: z8.boolean().optional()
 }).passthrough();
 function validateWoundHealing(req, res, next) {
   const result = WoundHealingSchema.safeParse(req.body);
@@ -5043,18 +5484,18 @@ function validateWoundHealing(req, res, next) {
 }
 
 // apps/backend_service/src/controllers/efficacy_assessment/wound_healing/router.ts
-var newHandler7 = new handler_default7();
-var router9 = express9.Router();
-router9.post("/create", authentication, validateWoundHealing, newHandler7.create);
-router9.post("/:id/update", authentication, validateWoundHealing, newHandler7.update);
-router9.post("/upsert", authentication, validateWoundHealing, newHandler7.upsert);
-router9.delete("/:id/delete", authentication, newHandler7.delete);
-router9.get("/:id", authentication, newHandler7.get);
-router9.get("", authentication, newHandler7.list);
-var router_default9 = router9;
+var newHandler8 = new handler_default8();
+var router10 = express10.Router();
+router10.post("/create", authentication, validateWoundHealing, newHandler8.create);
+router10.post("/:id/update", authentication, validateWoundHealing, newHandler8.update);
+router10.post("/upsert", authentication, validateWoundHealing, newHandler8.upsert);
+router10.delete("/:id/delete", authentication, newHandler8.delete);
+router10.get("/:id", authentication, newHandler8.get);
+router10.get("", authentication, newHandler8.list);
+var router_default10 = router10;
 
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/router.ts
-import express10 from "express";
+import express11 from "express";
 
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/service.ts
 var BarrierIntegrityService = class {
@@ -5107,11 +5548,11 @@ var BarrierIntegrityService = class {
     }
   }
 };
-var service_default8 = BarrierIntegrityService;
+var service_default9 = BarrierIntegrityService;
 
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/handler.ts
-var newService8 = new service_default8();
-var jsonWebToken8 = new JsonWebToken();
+var newService9 = new service_default9();
+var jsonWebToken9 = new JsonWebToken();
 function normalizePayload4(body, query) {
   if (!body || typeof body !== "object") {
     body = {};
@@ -5143,7 +5584,7 @@ function normalizePayload4(body, query) {
   }
   return body;
 }
-var Handler8 = class {
+var Handler9 = class {
   async create(req, res, next) {
     try {
       let { body, headers, query } = req;
@@ -5152,7 +5593,7 @@ var Handler8 = class {
         let token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            decoded = await jsonWebToken8.verify(token);
+            decoded = await jsonWebToken9.verify(token);
           } catch {
           }
         }
@@ -5163,7 +5604,7 @@ var Handler8 = class {
         body.created_by_id = decoded?.ID;
       }
       body.createdAt = /* @__PURE__ */ new Date();
-      let resp = await newService8.create(body);
+      let resp = await newService9.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Created Successfully"));
     } catch (err) {
       next(err);
@@ -5177,7 +5618,7 @@ var Handler8 = class {
         let token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            decoded = await jsonWebToken8.verify(token);
+            decoded = await jsonWebToken9.verify(token);
           } catch {
           }
         }
@@ -5202,7 +5643,7 @@ var Handler8 = class {
       } else {
         query = { category: body?.category || "efficacy_assessment" };
       }
-      let resp = await newService8.upsert(query, body);
+      let resp = await newService9.upsert(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Upserted Successfully"));
     } catch (err) {
       next(err);
@@ -5225,7 +5666,7 @@ var Handler8 = class {
       } else {
         query = { id: idParam };
       }
-      let resp = await newService8.update(query, body);
+      let resp = await newService9.update(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Updated Successfully"));
     } catch (err) {
       next(err);
@@ -5246,7 +5687,7 @@ var Handler8 = class {
       } else {
         query = { id: idParam };
       }
-      let resp = await newService8.delete(query);
+      let resp = await newService9.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Deleted Successfully"));
     } catch (err) {
       next(err);
@@ -5267,7 +5708,7 @@ var Handler8 = class {
       } else {
         query = { id: idParam };
       }
-      let resp = await newService8.get(query);
+      let resp = await newService9.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "BarrierIntegrity Retrieved Successfully"));
       } else {
@@ -5305,44 +5746,46 @@ var Handler8 = class {
       }
       if (and_conditions.length > 0)
         filterQuery = { "$and": and_conditions };
-      let resp = await newService8.list(filterQuery, per_page, page_no, sort);
+      let resp = await newService9.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "BarrierIntegrity retrieved Successfully"));
     } catch (err) {
       next(err);
     }
   }
 };
-var handler_default8 = Handler8;
+var handler_default9 = Handler9;
 
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/validation.ts
-import { z as z8 } from "zod";
-var BlankResistanceSchema = z8.object({
-  values: z8.array(z8.number()).optional(),
-  mean: z8.number().optional()
+import { z as z9 } from "zod";
+var BlankResistanceSchema = z9.object({
+  values: z9.array(z9.number()).optional(),
+  mean: z9.number().optional()
 }).passthrough();
-var BarrierResultItemSchema = z8.object({
-  sample_name: z8.string().optional(),
-  avg: z8.number().optional(),
-  std: z8.number().optional(),
-  sem: z8.number().optional(),
-  n: z8.number().optional()
+var BarrierResultItemSchema = z9.object({
+  sample_name: z9.string().optional(),
+  type: z9.string().optional(),
+  avg: z9.number().optional(),
+  std: z9.number().optional(),
+  sem: z9.number().optional(),
+  n: z9.number().optional()
 }).passthrough();
-var BarrierIntegritySchema = z8.object({
-  id: z8.union([z8.number(), z8.string()]).optional(),
-  project_id: z8.union([z8.number(), z8.string()]).optional(),
-  category: z8.string().optional().default("efficacy_assessment"),
-  input_payload: z8.any().optional(),
-  calculation_method: z8.string().optional(),
-  membrane_area: z8.number().optional(),
+var BarrierIntegritySchema = z9.object({
+  id: z9.union([z9.number(), z9.string()]).optional(),
+  project_id: z9.union([z9.number(), z9.string()]).optional(),
+  category: z9.string().optional().default("efficacy_assessment"),
+  input_payload: z9.any().optional(),
+  calculation_method: z9.string().optional(),
+  membrane_area: z9.number().optional(),
   blank_resistance: BlankResistanceSchema.optional(),
-  groups: z8.array(z8.string()).optional(),
-  raw_resistance: z8.record(z8.string(), z8.any()).optional(),
-  sample_minus_blank: z8.record(z8.string(), z8.any()).optional(),
-  teer_values: z8.record(z8.string(), z8.any()).optional(),
-  results: z8.array(BarrierResultItemSchema).optional(),
-  graphs: z8.record(z8.string(), z8.any()).optional(),
-  status: z8.string().optional(),
-  is_active: z8.boolean().optional()
+  groups: z9.array(z9.string()).optional(),
+  group_types: z9.record(z9.string(), z9.any()).optional(),
+  raw_resistance: z9.record(z9.string(), z9.any()).optional(),
+  sample_minus_blank: z9.record(z9.string(), z9.any()).optional(),
+  teer_values: z9.record(z9.string(), z9.any()).optional(),
+  results: z9.array(BarrierResultItemSchema).optional(),
+  graphs: z9.record(z9.string(), z9.any()).optional(),
+  status: z9.string().optional(),
+  is_active: z9.boolean().optional()
 }).passthrough();
 function validateBarrierIntegrity(req, res, next) {
   let payloadToValidate = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) && !req.body.calculation_method && !req.body.blank_resistance ? { ...req.body.data, ...req.body } : req.body;
@@ -5355,28 +5798,28 @@ function validateBarrierIntegrity(req, res, next) {
 }
 
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/router.ts
-var newHandler8 = new handler_default8();
-var router10 = express10.Router();
-router10.post("/create", authentication, validateBarrierIntegrity, newHandler8.create);
-router10.post("/:id/update", authentication, validateBarrierIntegrity, newHandler8.update);
-router10.post("/upsert", authentication, validateBarrierIntegrity, newHandler8.upsert);
-router10.delete("/:id/delete", authentication, newHandler8.delete);
-router10.get("/:id", authentication, newHandler8.get);
-router10.get("", authentication, newHandler8.list);
-var router_default10 = router10;
-
-// apps/backend_service/src/controllers/efficacy_assessment/router.ts
-import express11 from "express";
+var newHandler9 = new handler_default9();
 var router11 = express11.Router();
-router11.use("/wound-healing", router_default9);
-router11.use("/wound_healing", router_default9);
-router11.use("/barrier-integrity", router_default10);
-router11.use("/barrier_integrity", router_default10);
-router11.use("/", router_default9);
+router11.post("/create", authentication, validateBarrierIntegrity, newHandler9.create);
+router11.post("/:id/update", authentication, validateBarrierIntegrity, newHandler9.update);
+router11.post("/upsert", authentication, validateBarrierIntegrity, newHandler9.upsert);
+router11.delete("/:id/delete", authentication, newHandler9.delete);
+router11.get("/:id", authentication, newHandler9.get);
+router11.get("", authentication, newHandler9.list);
 var router_default11 = router11;
 
-// apps/backend_service/src/controllers/dashboard/router.ts
+// apps/backend_service/src/controllers/efficacy_assessment/router.ts
 import express12 from "express";
+var router12 = express12.Router();
+router12.use("/wound-healing", router_default10);
+router12.use("/wound_healing", router_default10);
+router12.use("/barrier-integrity", router_default11);
+router12.use("/barrier_integrity", router_default11);
+router12.use("/", router_default10);
+var router_default12 = router12;
+
+// apps/backend_service/src/controllers/dashboard/router.ts
+import express13 from "express";
 
 // apps/backend_service/src/controllers/dashboard/service.ts
 var DashboardService = class {
@@ -5579,78 +6022,95 @@ var DashboardService = class {
     }
   }
 };
-var service_default9 = DashboardService;
+var service_default10 = DashboardService;
 
 // apps/backend_service/src/controllers/dashboard/handler.ts
-var newService9 = new service_default9();
-var Handler9 = class {
+var newService10 = new service_default10();
+var Handler10 = class {
   async getDashboard(req, res, next) {
     try {
       const { query } = req;
-      const data = await newService9.getDashboard(query);
+      const data = await newService10.getDashboard(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(data, "Dashboard statistics retrieved successfully"));
     } catch (err) {
       next(err);
     }
   }
 };
-var handler_default9 = Handler9;
+var handler_default10 = Handler10;
 
 // apps/backend_service/src/controllers/dashboard/router.ts
-var newHandler9 = new handler_default9();
-var router12 = express12.Router();
-router12.get("/", authentication, newHandler9.getDashboard);
-router12.get("/stats", authentication, newHandler9.getDashboard);
-var router_default12 = router12;
+var newHandler10 = new handler_default10();
+var router13 = express13.Router();
+router13.get("/", authentication, newHandler10.getDashboard);
+router13.get("/stats", authentication, newHandler10.getDashboard);
+var router_default13 = router13;
 
 // apps/backend_service/src/controllers/file_upload/router.ts
-import express13 from "express";
+import express14 from "express";
 
 // apps/backend_service/src/controllers/file_upload/service.ts
 import fs2 from "node:fs";
 import path3 from "node:path";
 import crypto2 from "node:crypto";
 import { Storage } from "@google-cloud/storage";
-var IMAGE_EXTENSIONS = /* @__PURE__ */ new Set([
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".webp",
-  ".gif",
-  ".svg",
-  ".bmp",
-  ".tif",
-  ".tiff",
-  ".ico"
+var SYSTEM_IGNORED_FILES = /* @__PURE__ */ new Set([
+  ".ds_store",
+  "thumbs.db",
+  "desktop.ini"
 ]);
-function isImageFilename(filename) {
-  const ext = path3.extname(filename).toLowerCase();
-  return IMAGE_EXTENSIONS.has(ext);
+var MIME_TYPE_MAP = {
+  // Images
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".bmp": "image/bmp",
+  ".tif": "image/tiff",
+  ".tiff": "image/tiff",
+  ".ico": "image/x-icon",
+  // Spreadsheets & tabular data
+  ".csv": "text/csv",
+  ".tsv": "text/tab-separated-values",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
+  ".xlsb": "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+  // Documents & text data
+  ".pdf": "application/pdf",
+  ".json": "application/json",
+  ".txt": "text/plain",
+  ".xml": "application/xml",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  // Archives
+  ".zip": "application/zip",
+  ".gz": "application/gzip",
+  ".tar": "application/x-tar",
+  // Media
+  ".mp4": "video/mp4",
+  ".webm": "video/webm"
+};
+function isUploadableFilename(filename, allowedExtensions) {
+  const base = path3.basename(filename).toLowerCase();
+  if (base.startsWith(".") || SYSTEM_IGNORED_FILES.has(base)) {
+    return false;
+  }
+  if (Array.isArray(allowedExtensions) && allowedExtensions.length > 0) {
+    const ext = path3.extname(filename).toLowerCase();
+    const normalized = allowedExtensions.map((e) => (e.startsWith(".") ? e : `.${e}`).toLowerCase());
+    return normalized.includes(ext);
+  }
+  return true;
 }
 function getMimeTypeFromFilename(filename) {
   const ext = path3.extname(filename).toLowerCase();
-  switch (ext) {
-    case ".png":
-      return "image/png";
-    case ".jpg":
-    case ".jpeg":
-      return "image/jpeg";
-    case ".webp":
-      return "image/webp";
-    case ".gif":
-      return "image/gif";
-    case ".svg":
-      return "image/svg+xml";
-    case ".bmp":
-      return "image/bmp";
-    case ".tif":
-    case ".tiff":
-      return "image/tiff";
-    case ".ico":
-      return "image/x-icon";
-    default:
-      return "application/octet-stream";
-  }
+  return MIME_TYPE_MAP[ext] || "application/octet-stream";
 }
 var FileUploadService = class {
   storage;
@@ -5699,7 +6159,8 @@ var FileUploadService = class {
         // 5 days default
         bucket,
         includeBase64 = false,
-        outputJsonPath = path3.resolve(process.cwd(), "docs", "uploaded_files.json")
+        outputJsonPath = path3.resolve(process.cwd(), "docs", "uploaded_files.json"),
+        allowedExtensions
       } = options;
       const itemsToProcess = [];
       if (folderPath && typeof folderPath === "string") {
@@ -5718,7 +6179,7 @@ var FileUploadService = class {
           const fullPath = path3.join(resolvedPath, entry);
           try {
             const fileStat = fs2.statSync(fullPath);
-            if (fileStat.isFile() && isImageFilename(entry)) {
+            if (fileStat.isFile() && isUploadableFilename(entry, allowedExtensions)) {
               const buffer = fs2.readFileSync(fullPath);
               itemsToProcess.push({
                 filename: entry,
@@ -5734,10 +6195,14 @@ var FileUploadService = class {
       }
       if (files && Array.isArray(files)) {
         for (const f of files) {
-          const originalName = f.originalname || f.filename || "image.png";
+          const originalName = f.originalname || f.filename || "uploaded_file";
+          if (!isUploadableFilename(originalName, allowedExtensions)) {
+            continue;
+          }
           const rawBase64 = f.file_base64 || f.fileBase64;
           const buffer = f.buffer;
-          const mimeType = f.mimetype || f.mimeType || getMimeTypeFromFilename(originalName);
+          const rawMime = f.mimetype || f.mimeType;
+          const mimeType = rawMime && rawMime !== "application/octet-stream" ? rawMime : getMimeTypeFromFilename(originalName);
           itemsToProcess.push({
             filename: originalName,
             buffer,
@@ -5748,7 +6213,7 @@ var FileUploadService = class {
         }
       }
       if (itemsToProcess.length === 0) {
-        throw new Error("No valid image files found to upload.");
+        throw new Error("No valid files found to upload.");
       }
       const outputDir = path3.dirname(outputJsonPath);
       if (!fs2.existsSync(outputDir)) {
@@ -5873,7 +6338,8 @@ var FileUploadService = class {
         folder = "wound_healing",
         bucket: customBucket,
         includeBase64 = false,
-        outputJsonPath = path3.resolve(process.cwd(), "docs", "uploaded_files_gcp.json")
+        outputJsonPath = path3.resolve(process.cwd(), "docs", "uploaded_files_gcp.json"),
+        allowedExtensions
       } = options;
       const targetModule = options.module || folder;
       const cleanModule = targetModule ? String(targetModule).replace(/^\/+|\/+$/g, "") : "";
@@ -5902,7 +6368,7 @@ var FileUploadService = class {
           const fullPath = path3.join(resolvedPath, entry);
           try {
             const fileStat = fs2.statSync(fullPath);
-            if (fileStat.isFile() && isImageFilename(entry)) {
+            if (fileStat.isFile() && isUploadableFilename(entry, allowedExtensions)) {
               const buffer = fs2.readFileSync(fullPath);
               itemsToProcess.push({
                 filename: entry,
@@ -5918,10 +6384,14 @@ var FileUploadService = class {
       }
       if (files && Array.isArray(files)) {
         for (const f of files) {
-          const originalName = f.originalname || f.filename || "image.png";
+          const originalName = f.originalname || f.filename || "uploaded_file";
+          if (!isUploadableFilename(originalName, allowedExtensions)) {
+            continue;
+          }
           const rawBase64 = f.file_base64 || f.fileBase64;
           const buffer = f.buffer;
-          const mimeType = f.mimetype || f.mimeType || getMimeTypeFromFilename(originalName);
+          const rawMime = f.mimetype || f.mimeType;
+          const mimeType = rawMime && rawMime !== "application/octet-stream" ? rawMime : getMimeTypeFromFilename(originalName);
           itemsToProcess.push({
             filename: originalName,
             buffer,
@@ -5932,7 +6402,7 @@ var FileUploadService = class {
         }
       }
       if (itemsToProcess.length === 0) {
-        throw new Error("No valid image files found to upload.");
+        throw new Error("No valid files found to upload.");
       }
       const outputDir = path3.dirname(outputJsonPath);
       if (!fs2.existsSync(outputDir)) {
@@ -5941,7 +6411,7 @@ var FileUploadService = class {
       fs2.writeFileSync(outputJsonPath, JSON.stringify([], null, 2), "utf-8");
       console.log(`
 ========================================================`);
-      console.log(`\u{1F680} [GCP Folder Upload] Found ${itemsToProcess.length} images to process`);
+      console.log(`\u{1F680} [GCP Folder Upload] Found ${itemsToProcess.length} files to process`);
       console.log(`\u{1F4C1} Target GCP Module/Folder: "${cleanModule}"`);
       console.log(`\u{1FAA3} Target GCP Bucket       : "${BUCKET_NAME}"`);
       console.log(`\u{1F4DD} Output JSON File        : ${outputJsonPath}`);
@@ -6405,11 +6875,11 @@ var FileUploadService = class {
     return await this.deleteGcpFile(params);
   }
 };
-var service_default10 = FileUploadService;
+var service_default11 = FileUploadService;
 
 // apps/backend_service/src/controllers/file_upload/handler.ts
-var newService10 = new service_default10();
-var Handler10 = class {
+var newService11 = new service_default11();
+var Handler11 = class {
   /**
    * Upload base64 encoded file to Backblaze B2
    */
@@ -6423,7 +6893,7 @@ var Handler10 = class {
       const expiresIn = body.expires_in !== void 0 ? Number(body.expires_in) : body.expiresIn !== void 0 ? Number(body.expiresIn) : 3600;
       const bucket = body.bucket;
       const metadata = body.metadata;
-      const resp = await newService10.uploadBase64({
+      const resp = await newService11.uploadBase64({
         fileBase64,
         filename,
         mimeType,
@@ -6463,20 +6933,23 @@ var Handler10 = class {
       const bucket = body.bucket || query.bucket;
       const includeBase64 = body.include_base64 === true || body.include_base64 === "true" || query.include_base64 === "true";
       const outputJsonPath = body.output_json_path || body.outputJsonPath || query.output_json_path || query.outputJsonPath;
-      const bodyFiles = body.files || body.images;
-      const resp = await newService10.uploadFolder({
+      const rawExtensions = body.allowed_extensions || body.allowedExtensions || query.allowed_extensions || query.allowedExtensions;
+      const allowedExtensions = Array.isArray(rawExtensions) ? rawExtensions : typeof rawExtensions === "string" && rawExtensions.trim().length > 0 ? rawExtensions.split(",").map((s) => s.trim()).filter(Boolean) : void 0;
+      const bodyFiles = body.files || body.images || body.documents;
+      const resp = await newService11.uploadFolder({
         files: files && files.length > 0 ? files : bodyFiles,
         folderPath,
         folder,
         expiresIn,
         bucket,
         includeBase64,
-        outputJsonPath
+        outputJsonPath,
+        allowedExtensions
       });
       return res.status(200).json(
         apiResponse.SUCCESS_RESP(
           resp,
-          `Folder upload completed: ${resp.uploaded_count} of ${resp.total_files} images converted to Base64 and uploaded to Backblaze B2 successfully`
+          `Folder upload completed: ${resp.uploaded_count} of ${resp.total_files} files uploaded to Backblaze B2 successfully`
         )
       );
     } catch (err) {
@@ -6497,15 +6970,18 @@ var Handler10 = class {
       const bucket = body.bucket || query.bucket;
       const includeBase64 = body.include_base64 === true || body.include_base64 === "true" || query.include_base64 === "true";
       const outputJsonPath = body.output_json_path || body.outputJsonPath || query.output_json_path || query.outputJsonPath;
-      const bodyFiles = body.files || body.images;
-      const resp = await newService10.gcpUploadFolder({
+      const rawExtensions = body.allowed_extensions || body.allowedExtensions || query.allowed_extensions || query.allowedExtensions;
+      const allowedExtensions = Array.isArray(rawExtensions) ? rawExtensions : typeof rawExtensions === "string" && rawExtensions.trim().length > 0 ? rawExtensions.split(",").map((s) => s.trim()).filter(Boolean) : void 0;
+      const bodyFiles = body.files || body.images || body.documents;
+      const resp = await newService11.gcpUploadFolder({
         files: files && files.length > 0 ? files : bodyFiles,
         folderPath,
         folder,
         module: folder,
         bucket,
         includeBase64,
-        outputJsonPath
+        outputJsonPath,
+        allowedExtensions
       });
       return res.status(200).json(
         apiResponse.SUCCESS_RESP(
@@ -6530,7 +7006,7 @@ var Handler10 = class {
           apiResponse.FAILURE_RESP({}, { name: "ValidationError", message: "object_key is required" }, "object_key is required")
         );
       }
-      const fileUrl = await newService10.getPresignedDownloadUrl(objectKey, expiresIn, bucket);
+      const fileUrl = await newService11.getPresignedDownloadUrl(objectKey, expiresIn, bucket);
       return res.status(200).json(
         apiResponse.SUCCESS_RESP({
           object_key: objectKey,
@@ -6556,7 +7032,7 @@ var Handler10 = class {
           apiResponse.FAILURE_RESP({}, { name: "ValidationError", message: "object_key is required" }, "object_key is required")
         );
       }
-      const resp = await newService10.getFreshUrl(objectKey, expiresIn, bucket);
+      const resp = await newService11.getFreshUrl(objectKey, expiresIn, bucket);
       if (!resp.success) {
         return res.status(500).json(
           apiResponse.FAILURE_RESP({}, { name: "B2UrlError", message: resp.error }, resp.error || "Failed to generate fresh URL")
@@ -6578,7 +7054,7 @@ var Handler10 = class {
       const objectKeys = body.object_keys || body.objectKeys;
       const expiresIn = body.expires_in !== void 0 ? Number(body.expires_in) : body.expiresIn !== void 0 ? Number(body.expiresIn) : 3600;
       const bucket = body.bucket;
-      const results = await newService10.getFreshUrls(objectKeys, expiresIn, bucket);
+      const results = await newService11.getFreshUrls(objectKeys, expiresIn, bucket);
       return res.status(200).json(
         apiResponse.SUCCESS_RESP(results, "Batch fresh URLs generated successfully")
       );
@@ -6601,7 +7077,7 @@ var Handler10 = class {
           apiResponse.FAILURE_RESP({}, { name: "ValidationError", message: "object_key is required" }, "object_key is required")
         );
       }
-      const resp = await newService10.getFreshUrl(objectKey, expiresIn, bucket);
+      const resp = await newService11.getFreshUrl(objectKey, expiresIn, bucket);
       if (!resp.success || !resp.file_url) {
         return res.status(404).json(
           apiResponse.FAILURE_RESP({}, { name: "FileNotFound", message: resp.error || "File not found" }, "File not found")
@@ -6623,7 +7099,7 @@ var Handler10 = class {
       const folder = body.folder || "uploads";
       const expiresIn = body.expires_in !== void 0 ? Number(body.expires_in) : body.expiresIn !== void 0 ? Number(body.expiresIn) : 3600;
       const bucket = body.bucket;
-      const resp = await newService10.getPresignedUploadUrl({
+      const resp = await newService11.getPresignedUploadUrl({
         filename,
         mimeType,
         folder,
@@ -6650,7 +7126,7 @@ var Handler10 = class {
           apiResponse.FAILURE_RESP({}, { name: "ValidationError", message: "object_key is required" }, "object_key is required")
         );
       }
-      const resp = await newService10.deleteFile(objectKey, bucket);
+      const resp = await newService11.deleteFile(objectKey, bucket);
       if (!resp.success) {
         return res.status(500).json(
           apiResponse.FAILURE_RESP({}, { name: "B2DeleteError", message: resp.error }, resp.error || "Failed to delete file from B2")
@@ -6671,13 +7147,13 @@ var Handler10 = class {
       const body = req.body;
       if (Array.isArray(body)) {
         const normalizedList = body.map((item) => normalizeFileRecord(item));
-        const created2 = await newService10.bulkCreateRecords(normalizedList);
+        const created2 = await newService11.bulkCreateRecords(normalizedList);
         return res.status(201).json(
           apiResponse.SUCCESS_RESP(created2, `Successfully created ${normalizedList.length} file record(s)`)
         );
       }
       const normalized = normalizeFileRecord(body);
-      const created = await newService10.createRecord(normalized);
+      const created = await newService11.createRecord(normalized);
       return res.status(201).json(
         apiResponse.SUCCESS_RESP(created, "File record stored successfully")
       );
@@ -6709,7 +7185,7 @@ var Handler10 = class {
         );
       }
       const normalizedList = items.map((item) => normalizeFileRecord(item, fallbackCategory, fallbackProjectId, fallbackSubCategory));
-      const created = await newService10.bulkCreateRecords(normalizedList);
+      const created = await newService11.bulkCreateRecords(normalizedList);
       return res.status(201).json(
         apiResponse.SUCCESS_RESP(created, `Bulk created ${normalizedList.length} file record(s) successfully`)
       );
@@ -6740,7 +7216,7 @@ var Handler10 = class {
           apiResponse.FAILURE_RESP({}, { name: "ValidationError", message: "File id or object_key is required" }, "Missing identifier")
         );
       }
-      const record = await newService10.getRecord(query);
+      const record = await newService11.getRecord(query);
       if (!record) {
         return res.status(404).json(
           apiResponse.FAILURE_RESP({}, { name: "NotFound", message: "File record not found" }, "File record not found")
@@ -6790,7 +7266,7 @@ var Handler10 = class {
         const order = queryParams.sort_order === "asc" || queryParams.order === "asc" ? 1 : -1;
         sort[queryParams.sort_by] = order;
       }
-      const result = await newService10.list(mongoQuery, perPage, pageNo, sort);
+      const result = await newService11.list(mongoQuery, perPage, pageNo, sort);
       return res.status(200).json(
         apiResponse.SUCCESS_RESP(result, "File records fetched successfully")
       );
@@ -6821,7 +7297,7 @@ var Handler10 = class {
       if (updateData.project_id) {
         updateData.project_id = Number(updateData.project_id);
       }
-      const updated = await newService10.updateRecord(query, updateData);
+      const updated = await newService11.updateRecord(query, updateData);
       if (!updated) {
         return res.status(404).json(
           apiResponse.FAILURE_RESP({}, { name: "NotFound", message: "File record not found to update" }, "File record not found")
@@ -6842,7 +7318,7 @@ var Handler10 = class {
       const paramId = req.params?.id;
       const numericId = Number(paramId);
       const query = !isNaN(numericId) ? { id: numericId } : { _id: paramId };
-      const deleted = await newService10.deleteRecord(query);
+      const deleted = await newService11.deleteRecord(query);
       if (!deleted) {
         return res.status(404).json(
           apiResponse.FAILURE_RESP({}, { name: "NotFound", message: "File record not found to delete" }, "File record not found")
@@ -6872,7 +7348,7 @@ var Handler10 = class {
         );
       }
       const normalized = normalizeFileRecord(body);
-      const result = await newService10.upsertRecord(query, normalized);
+      const result = await newService11.upsertRecord(query, normalized);
       return res.status(200).json(
         apiResponse.SUCCESS_RESP(result, "File record upserted successfully")
       );
@@ -6895,7 +7371,7 @@ var Handler10 = class {
           extension,
           ...req.body
         };
-        const rp = await newService10.file_upload(fileupload_data);
+        const rp = await newService11.file_upload(fileupload_data);
         return res.status(200).json({
           "meta": {
             "status": true,
@@ -6931,7 +7407,7 @@ var Handler10 = class {
       const file_url = req.body?.file_url || req.body?.fileUrl || req.body?.url || req.query?.file_url || req.query?.fileUrl || req.query?.url;
       const folder = req.body?.folder || req.body?.folder_name || req.body?.folderName || req.body?.module || req.query?.folder || req.query?.folder_name || req.query?.module;
       const bucket = req.body?.bucket || req.query?.bucket;
-      const resp = await newService10.deleteGcpFile({
+      const resp = await newService11.deleteGcpFile({
         object_key,
         file_url,
         folder,
@@ -7012,10 +7488,10 @@ function normalizeFileRecord(item, fallbackCategory = "general", fallbackProject
     metadata: item.metadata || {}
   };
 }
-var handler_default10 = Handler10;
+var handler_default11 = Handler11;
 
 // apps/backend_service/src/controllers/file_upload/validation.ts
-import { z as z9 } from "zod";
+import { z as z10 } from "zod";
 import multer from "multer";
 var memoryStorage = multer.memoryStorage();
 var multerUploader = multer({
@@ -7050,66 +7526,66 @@ var uploadFolderFiles = (req, res, next) => {
 function validateUploadFolder(req, res, next) {
   const hasMultipartFiles = Array.isArray(req.files) && req.files.length > 0;
   const hasFolderPath = typeof req.body?.folder_path === "string" && req.body.folder_path.trim().length > 0 || typeof req.body?.folderPath === "string" && req.body.folderPath.trim().length > 0 || typeof req.query?.folder_path === "string" && req.query.folder_path.trim().length > 0 || typeof req.query?.folderPath === "string" && req.query.folderPath.trim().length > 0;
-  const hasBodyFiles = Array.isArray(req.body?.files) && req.body.files.length > 0 || Array.isArray(req.body?.images) && req.body.images.length > 0;
+  const hasBodyFiles = Array.isArray(req.body?.files) && req.body.files.length > 0 || Array.isArray(req.body?.images) && req.body.images.length > 0 || Array.isArray(req.body?.documents) && req.body.documents.length > 0;
   if (!hasMultipartFiles && !hasFolderPath && !hasBodyFiles) {
     return res.status(400).json(
       apiResponse.FAILURE_RESP(
         {},
         {
           name: "ValidationError",
-          message: "Please provide images via multipart/form-data (key: files or images), a local folder_path, or an array of files in JSON"
+          message: "Please provide files via multipart/form-data (key: files, images, or documents), a local folder_path, or an array of files in JSON"
         },
-        "No images or folder provided"
+        "No files or folder provided"
       )
     );
   }
   return next();
 }
-var UploadBase64Schema = z9.object({
-  file_base64: z9.string().min(1, "file_base64 is required").optional(),
-  fileBase64: z9.string().min(1, "fileBase64 is required").optional(),
-  filename: z9.string().min(1, "filename is required"),
-  mime_type: z9.string().optional(),
-  mimeType: z9.string().optional(),
-  folder: z9.string().optional().default("uploads"),
-  expires_in: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  expiresIn: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  bucket: z9.string().optional(),
-  metadata: z9.record(z9.string(), z9.string()).optional()
+var UploadBase64Schema = z10.object({
+  file_base64: z10.string().min(1, "file_base64 is required").optional(),
+  fileBase64: z10.string().min(1, "fileBase64 is required").optional(),
+  filename: z10.string().min(1, "filename is required"),
+  mime_type: z10.string().optional(),
+  mimeType: z10.string().optional(),
+  folder: z10.string().optional().default("uploads"),
+  expires_in: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  expiresIn: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  bucket: z10.string().optional(),
+  metadata: z10.record(z10.string(), z10.string()).optional()
 }).refine((data) => !!(data.file_base64 || data.fileBase64), {
   message: "Either file_base64 or fileBase64 is required",
   path: ["file_base64"]
 });
-var PresignedDownloadSchema = z9.object({
-  object_key: z9.string().min(1, "object_key is required").optional(),
-  objectKey: z9.string().min(1, "objectKey is required").optional(),
-  expires_in: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  expiresIn: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  bucket: z9.string().optional()
+var PresignedDownloadSchema = z10.object({
+  object_key: z10.string().min(1, "object_key is required").optional(),
+  objectKey: z10.string().min(1, "objectKey is required").optional(),
+  expires_in: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  expiresIn: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  bucket: z10.string().optional()
 }).refine((data) => !!(data.object_key || data.objectKey), {
   message: "Either object_key or objectKey is required",
   path: ["object_key"]
 });
-var PresignedUploadSchema = z9.object({
-  filename: z9.string().min(1, "filename is required"),
-  mime_type: z9.string().optional(),
-  mimeType: z9.string().optional(),
-  folder: z9.string().optional().default("uploads"),
-  expires_in: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  expiresIn: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  bucket: z9.string().optional()
+var PresignedUploadSchema = z10.object({
+  filename: z10.string().min(1, "filename is required"),
+  mime_type: z10.string().optional(),
+  mimeType: z10.string().optional(),
+  folder: z10.string().optional().default("uploads"),
+  expires_in: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  expiresIn: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  bucket: z10.string().optional()
 });
-var DeleteFileSchema = z9.object({
-  object_key: z9.string().min(1, "object_key is required").optional(),
-  objectKey: z9.string().min(1, "objectKey is required").optional(),
-  bucket: z9.string().optional()
+var DeleteFileSchema = z10.object({
+  object_key: z10.string().min(1, "object_key is required").optional(),
+  objectKey: z10.string().min(1, "objectKey is required").optional(),
+  bucket: z10.string().optional()
 });
-var GetFreshUrlsBatchSchema = z9.object({
-  object_keys: z9.array(z9.string().min(1)).min(1, "object_keys array must not be empty").optional(),
-  objectKeys: z9.array(z9.string().min(1)).min(1, "objectKeys array must not be empty").optional(),
-  expires_in: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  expiresIn: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  bucket: z9.string().optional()
+var GetFreshUrlsBatchSchema = z10.object({
+  object_keys: z10.array(z10.string().min(1)).min(1, "object_keys array must not be empty").optional(),
+  objectKeys: z10.array(z10.string().min(1)).min(1, "objectKeys array must not be empty").optional(),
+  expires_in: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  expiresIn: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  bucket: z10.string().optional()
 }).refine((data) => !!(data.object_keys && data.object_keys.length > 0 || data.objectKeys && data.objectKeys.length > 0), {
   message: "Either object_keys or objectKeys array is required",
   path: ["object_keys"]
@@ -7130,31 +7606,31 @@ function validateGetFreshUrl(req, res, next) {
   }
   return next();
 }
-var SingleFileRecordSchema = z9.object({
-  filename: z9.string().min(1, "filename is required"),
-  object_key: z9.string().min(1, "object_key is required").optional(),
-  objectKey: z9.string().min(1, "objectKey is required").optional(),
-  file_url: z9.string().min(1, "file_url is required").optional(),
-  fileUrl: z9.string().min(1, "fileUrl is required").optional(),
-  category: z9.string().optional().default("general"),
-  sub_category: z9.string().optional(),
-  subCategory: z9.string().optional(),
-  file_type: z9.string().optional(),
-  fileType: z9.string().optional(),
-  mime_type: z9.string().optional(),
-  mimeType: z9.string().optional(),
-  project_id: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  projectId: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  expires_in: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  expiresIn: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  size: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  created_at: z9.union([z9.number(), z9.string(), z9.date()]).optional(),
-  createdAt: z9.union([z9.number(), z9.string(), z9.date()]).optional(),
-  expires_at: z9.union([z9.number(), z9.string(), z9.date()]).optional(),
-  expiresAt: z9.union([z9.number(), z9.string(), z9.date()]).optional(),
-  status: z9.string().optional(),
-  is_active: z9.boolean().optional(),
-  metadata: z9.record(z9.string(), z9.any()).optional()
+var SingleFileRecordSchema = z10.object({
+  filename: z10.string().min(1, "filename is required"),
+  object_key: z10.string().min(1, "object_key is required").optional(),
+  objectKey: z10.string().min(1, "objectKey is required").optional(),
+  file_url: z10.string().min(1, "file_url is required").optional(),
+  fileUrl: z10.string().min(1, "fileUrl is required").optional(),
+  category: z10.string().optional().default("general"),
+  sub_category: z10.string().optional(),
+  subCategory: z10.string().optional(),
+  file_type: z10.string().optional(),
+  fileType: z10.string().optional(),
+  mime_type: z10.string().optional(),
+  mimeType: z10.string().optional(),
+  project_id: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  projectId: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  expires_in: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  expiresIn: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  size: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  created_at: z10.union([z10.number(), z10.string(), z10.date()]).optional(),
+  createdAt: z10.union([z10.number(), z10.string(), z10.date()]).optional(),
+  expires_at: z10.union([z10.number(), z10.string(), z10.date()]).optional(),
+  expiresAt: z10.union([z10.number(), z10.string(), z10.date()]).optional(),
+  status: z10.string().optional(),
+  is_active: z10.boolean().optional(),
+  metadata: z10.record(z10.string(), z10.any()).optional()
 }).refine((data) => !!(data.object_key || data.objectKey), {
   message: "Either object_key or objectKey is required",
   path: ["object_key"]
@@ -7228,23 +7704,23 @@ function validateBulkCreateRecords(req, res, next) {
   }
   return next();
 }
-var UpdateFileRecordSchema = z9.object({
-  filename: z9.string().optional(),
-  object_key: z9.string().optional(),
-  file_url: z9.string().optional(),
-  category: z9.string().optional(),
-  sub_category: z9.string().optional(),
-  subCategory: z9.string().optional(),
-  file_type: z9.string().optional(),
-  mime_type: z9.string().optional(),
-  project_id: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  expires_in: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  size: z9.union([z9.number(), z9.string().regex(/^\d+$/).transform(Number)]).optional(),
-  created_at: z9.union([z9.number(), z9.string(), z9.date()]).optional(),
-  expires_at: z9.union([z9.number(), z9.string(), z9.date()]).optional(),
-  status: z9.string().optional(),
-  is_active: z9.boolean().optional(),
-  metadata: z9.record(z9.string(), z9.any()).optional()
+var UpdateFileRecordSchema = z10.object({
+  filename: z10.string().optional(),
+  object_key: z10.string().optional(),
+  file_url: z10.string().optional(),
+  category: z10.string().optional(),
+  sub_category: z10.string().optional(),
+  subCategory: z10.string().optional(),
+  file_type: z10.string().optional(),
+  mime_type: z10.string().optional(),
+  project_id: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  expires_in: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  size: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
+  created_at: z10.union([z10.number(), z10.string(), z10.date()]).optional(),
+  expires_at: z10.union([z10.number(), z10.string(), z10.date()]).optional(),
+  status: z10.string().optional(),
+  is_active: z10.boolean().optional(),
+  metadata: z10.record(z10.string(), z10.any()).optional()
 });
 function validateUpdateRecord(req, res, next) {
   const result = UpdateFileRecordSchema.safeParse(req.body);
@@ -7254,11 +7730,11 @@ function validateUpdateRecord(req, res, next) {
   }
   return next();
 }
-var GcpFileUploadSchema = z9.object({
-  filetype: z9.string().optional().default(""),
-  module: z9.string().optional().default(""),
-  base64_data: z9.string().min(1, "base64_data is required"),
-  extension: z9.string().optional().default("")
+var GcpFileUploadSchema = z10.object({
+  filetype: z10.string().optional().default(""),
+  module: z10.string().optional().default(""),
+  base64_data: z10.string().min(1, "base64_data is required"),
+  extension: z10.string().optional().default("")
 });
 function validateGcpFileUpload(req, res, next) {
   const rawData = {
@@ -7297,24 +7773,24 @@ function validateGcpFileDelete(req, res, next) {
 }
 
 // apps/backend_service/src/controllers/file_upload/router.ts
-var newHandler10 = new handler_default10();
-var router13 = express13.Router();
-router13.post("/upload", validateUploadBase64, newHandler10.uploadBase64);
-router13.post("/upload-folder", uploadFolderFiles, validateUploadFolder, newHandler10.uploadFolder);
-router13.post("/get-url", validateGetFreshUrl, newHandler10.getFreshUrl);
-router13.post("/create", validateCreateRecord, newHandler10.create);
-router13.post("/bulk-create", validateBulkCreateRecords, newHandler10.bulkCreate);
-router13.get("", newHandler10.list);
-router13.get("/:id", newHandler10.get);
-router13.post("/:id/update", validateUpdateRecord, newHandler10.update);
-router13.delete("/:id/delete", newHandler10.delete);
-router13.post("/gcp-upload", validateGcpFileUpload, newHandler10.file_upload);
-router13.post("/gcp-upload-folder", uploadFolderFiles, validateUploadFolder, newHandler10.gcpUploadFolder);
-router13.post("/gcp-delete", validateGcpFileDelete, newHandler10.deleteGcpFile);
-var router_default13 = router13;
+var newHandler11 = new handler_default11();
+var router14 = express14.Router();
+router14.post("/upload", validateUploadBase64, newHandler11.uploadBase64);
+router14.post("/upload-folder", uploadFolderFiles, validateUploadFolder, newHandler11.uploadFolder);
+router14.post("/get-url", validateGetFreshUrl, newHandler11.getFreshUrl);
+router14.post("/create", validateCreateRecord, newHandler11.create);
+router14.post("/bulk-create", validateBulkCreateRecords, newHandler11.bulkCreate);
+router14.get("", newHandler11.list);
+router14.get("/:id", newHandler11.get);
+router14.post("/:id/update", validateUpdateRecord, newHandler11.update);
+router14.delete("/:id/delete", newHandler11.delete);
+router14.post("/gcp-upload", validateGcpFileUpload, newHandler11.file_upload);
+router14.post("/gcp-upload-folder", uploadFolderFiles, validateUploadFolder, newHandler11.gcpUploadFolder);
+router14.post("/gcp-delete", validateGcpFileDelete, newHandler11.deleteGcpFile);
+var router_default14 = router14;
 
 // apps/backend_service/src/controllers/user/router.ts
-import express14 from "express";
+import express15 from "express";
 
 // apps/backend_service/src/controllers/user/service.ts
 var UserService = class {
@@ -7383,12 +7859,12 @@ var UserService = class {
     }
   }
 };
-var service_default11 = UserService;
+var service_default12 = UserService;
 
 // apps/backend_service/src/controllers/user/handler.ts
-var newService11 = new service_default11();
-var jsonWebToken9 = new JsonWebToken();
-var Handler11 = class {
+var newService12 = new service_default12();
+var jsonWebToken10 = new JsonWebToken();
+var Handler12 = class {
   async login(req, res, next) {
     try {
       const { body } = req;
@@ -7402,11 +7878,11 @@ var Handler11 = class {
       };
       let resp;
       if (body?.role && body?.role !== "" && body?.role !== "SCELLCARE_LEAD") {
-        resp = await newService11.get(userQuery);
+        resp = await newService12.get(userQuery);
       } else if (body?.role && body?.role === "SCELLCARE_LEAD") {
-        resp = await newService11.getScellcareLead(userQuery);
+        resp = await newService12.getScellcareLead(userQuery);
       } else {
-        resp = await newService11.get(userQuery);
+        resp = await newService12.get(userQuery);
       }
       if (!resp) {
         return res.status(404).json(apiResponse.FAILURE_RESP({}, {
@@ -7446,7 +7922,7 @@ var Handler11 = class {
         const expirationTime = env_default.EXPIRY_TIME || "1d";
         data.exp = expirationTime;
       }
-      const token = await jsonWebToken9.sign(data);
+      const token = await jsonWebToken10.sign(data);
       const response = {
         id: resp?.id,
         role: resp?.role,
@@ -7473,7 +7949,7 @@ var Handler11 = class {
         const token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            const decoded = await jsonWebToken9.verify(token);
+            const decoded = await jsonWebToken10.verify(token);
             if (decoded?.ID && !body.created_by_id) {
               body.created_by_id = decoded.ID;
             }
@@ -7492,7 +7968,7 @@ var Handler11 = class {
         existingChecks.push({ email: body.email });
       }
       if (existingChecks.length > 0) {
-        const existingUser = await newService11.get({ $or: existingChecks });
+        const existingUser = await newService12.get({ $or: existingChecks });
         if (existingUser) {
           const conflictField = existingUser.user_name === body.user_name ? "Username" : "Email";
           return res.status(409).json(apiResponse.FAILURE_RESP({}, {
@@ -7503,7 +7979,7 @@ var Handler11 = class {
       }
       body.is_active = body.is_active !== void 0 ? body.is_active : true;
       body.createdAt = /* @__PURE__ */ new Date();
-      const resp = await newService11.create(body);
+      const resp = await newService12.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Created Successfully"));
     } catch (err) {
       if (err?.code === 11e3) {
@@ -7519,7 +7995,7 @@ var Handler11 = class {
     try {
       const { params } = req;
       const query = isNaN(Number(params?.id)) ? { _id: params?.id } : { id: Number(params?.id) };
-      const resp = await newService11.get(query);
+      const resp = await newService12.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Retrieved Successfully"));
       } else {
@@ -7564,7 +8040,7 @@ var Handler11 = class {
       if (query?.page_no !== void 0 && parseInt(query.page_no) !== 0) {
         page_no = parseInt(query.page_no);
       }
-      const resp = await newService11.list(filterQuery, per_page, page_no, sort);
+      const resp = await newService12.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "Users Retrieved Successfully"));
     } catch (err) {
       next(err);
@@ -7578,7 +8054,7 @@ var Handler11 = class {
       if (!body.user_name && body.username) {
         body.user_name = body.username;
       }
-      const resp = await newService11.update(query, body);
+      const resp = await newService12.update(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Updated Successfully"));
     } catch (err) {
       next(err);
@@ -7588,7 +8064,7 @@ var Handler11 = class {
     try {
       const { params } = req;
       const query = isNaN(Number(params?.id)) ? { _id: params?.id } : { id: Number(params?.id) };
-      const resp = await newService11.delete(query);
+      const resp = await newService12.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Deleted Successfully"));
     } catch (err) {
       next(err);
@@ -7611,24 +8087,24 @@ var Handler11 = class {
           message: "id, user_name or email required for upsert"
         }, "Missing identifier for upsert"));
       }
-      const resp = await newService11.upsert(query, body);
+      const resp = await newService12.upsert(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "User Upserted Successfully"));
     } catch (err) {
       next(err);
     }
   }
 };
-var handler_default11 = Handler11;
+var handler_default12 = Handler12;
 
 // apps/backend_service/src/controllers/user/validation.ts
-import { z as z10 } from "zod";
-var LoginSchema = z10.object({
-  user_name: z10.string().optional(),
-  username: z10.string().optional(),
-  email: z10.string().optional(),
-  password: z10.string().min(1, "Password is required"),
-  role: z10.string().optional(),
-  keep_logged_in: z10.boolean().optional()
+import { z as z11 } from "zod";
+var LoginSchema = z11.object({
+  user_name: z11.string().optional(),
+  username: z11.string().optional(),
+  email: z11.string().optional(),
+  password: z11.string().min(1, "Password is required"),
+  role: z11.string().optional(),
+  keep_logged_in: z11.boolean().optional()
 }).refine((data) => !!(data.user_name || data.username || data.email), {
   message: "user_name or email is required",
   path: ["user_name"]
@@ -7646,18 +8122,18 @@ function validateLogin(req, res, next) {
   }
   return next();
 }
-var CreateUserSchema = z10.object({
-  first_name: z10.string().optional().default(""),
-  last_name: z10.string().optional().default(""),
-  user_name: z10.string().optional(),
-  username: z10.string().optional(),
-  password: z10.string().min(1, "Password is required"),
-  email: z10.string().email("Invalid email address").optional().or(z10.literal("")),
-  mobile_number: z10.string().optional().default(""),
-  role: z10.any().optional().default({}),
-  profile_image: z10.string().optional().default(""),
-  created_by_id: z10.union([z10.number(), z10.string().regex(/^\d+$/).transform(Number)]).optional(),
-  is_active: z10.boolean().optional().default(true)
+var CreateUserSchema = z11.object({
+  first_name: z11.string().optional().default(""),
+  last_name: z11.string().optional().default(""),
+  user_name: z11.string().optional(),
+  username: z11.string().optional(),
+  password: z11.string().min(1, "Password is required"),
+  email: z11.string().email("Invalid email address").optional().or(z11.literal("")),
+  mobile_number: z11.string().optional().default(""),
+  role: z11.any().optional().default({}),
+  profile_image: z11.string().optional().default(""),
+  created_by_id: z11.union([z11.number(), z11.string().regex(/^\d+$/).transform(Number)]).optional(),
+  is_active: z11.boolean().optional().default(true)
 });
 function validateCreateUser(req, res, next) {
   const result = CreateUserSchema.safeParse(req.body);
@@ -7672,17 +8148,17 @@ function validateCreateUser(req, res, next) {
   }
   return next();
 }
-var UpdateUserSchema = z10.object({
-  first_name: z10.string().optional(),
-  last_name: z10.string().optional(),
-  user_name: z10.string().optional(),
-  username: z10.string().optional(),
-  password: z10.string().optional(),
-  email: z10.string().optional(),
-  mobile_number: z10.string().optional(),
-  role: z10.any().optional(),
-  profile_image: z10.string().optional(),
-  is_active: z10.boolean().optional()
+var UpdateUserSchema = z11.object({
+  first_name: z11.string().optional(),
+  last_name: z11.string().optional(),
+  user_name: z11.string().optional(),
+  username: z11.string().optional(),
+  password: z11.string().optional(),
+  email: z11.string().optional(),
+  mobile_number: z11.string().optional(),
+  role: z11.any().optional(),
+  profile_image: z11.string().optional(),
+  is_active: z11.boolean().optional()
 });
 function validateUpdateUser(req, res, next) {
   const result = UpdateUserSchema.safeParse(req.body);
@@ -7696,43 +8172,43 @@ function validateUpdateUser(req, res, next) {
 }
 
 // apps/backend_service/src/controllers/user/router.ts
-var router14 = express14.Router();
-var newHandler11 = new handler_default11();
-router14.post("/login", validateLogin, newHandler11.login);
-router14.post("/create", validateCreateUser, newHandler11.create);
-router14.post("/:id/update", authentication, validateUpdateUser, newHandler11.update);
-router14.post("/upsert", authentication, validateCreateUser, newHandler11.upsert);
-router14.delete("/:id/delete", authentication, newHandler11.delete);
-router14.get("/:id", authentication, newHandler11.get);
-router14.get("", authentication, newHandler11.list);
-var router_default14 = router14;
+var router15 = express15.Router();
+var newHandler12 = new handler_default12();
+router15.post("/login", validateLogin, newHandler12.login);
+router15.post("/create", validateCreateUser, newHandler12.create);
+router15.post("/:id/update", authentication, validateUpdateUser, newHandler12.update);
+router15.post("/upsert", authentication, validateCreateUser, newHandler12.upsert);
+router15.delete("/:id/delete", authentication, newHandler12.delete);
+router15.get("/:id", authentication, newHandler12.get);
+router15.get("", authentication, newHandler12.list);
+var router_default15 = router15;
 
 // apps/backend_service/src/router.ts
-var router15 = express15.Router();
-router15.use("/user", router_default14);
-router15.use("/project", router_default);
-router15.use("/dashboard", router_default12);
-router15.use("/file-upload", router_default13);
-router15.use("/file_upload", router_default13);
-router15.use("/growth-factor-quantification", router_default2);
-router15.use("/mechanistic-analysis", router_default4);
-router15.use("/nociception-assay", router_default3);
-router15.use("/adventitious-agents", router_default5);
-router15.use("/adventitious_agents", router_default5);
-router15.use("/safety-assessment", router_default8);
-router15.use("/safety_assessment", router_default8);
-router15.use("/induced-inflammation", router_default6);
-router15.use("/induced_inflammation", router_default6);
-router15.use("/hypersensitivity", router_default6);
-router15.use("/mycoplasma-testing", router_default7);
-router15.use("/mycoplasma_testing", router_default7);
-router15.use("/wound-healing", router_default9);
-router15.use("/wound_healing", router_default9);
-router15.use("/barrier-integrity", router_default10);
-router15.use("/barrier_integrity", router_default10);
-router15.use("/efficacy-assessment", router_default11);
-router15.use("/efficacy_assessment", router_default11);
-var router_default15 = router15;
+var router16 = express16.Router();
+router16.use("/user", router_default15);
+router16.use("/project", router_default);
+router16.use("/dashboard", router_default13);
+router16.use("/file-upload", router_default14);
+router16.use("/file_upload", router_default14);
+router16.use("/growth-factor-quantification", router_default2);
+router16.use("/mechanistic-analysis", router_default4);
+router16.use("/nociception-assay", router_default3);
+router16.use("/adventitious-agents", router_default5);
+router16.use("/adventitious_agents", router_default5);
+router16.use("/safety-assessment", router_default9);
+router16.use("/safety_assessment", router_default9);
+router16.use("/induced-inflammation", router_default6);
+router16.use("/induced_inflammation", router_default6);
+router16.use("/hypersensitivity", router_default7);
+router16.use("/mycoplasma-testing", router_default8);
+router16.use("/mycoplasma_testing", router_default8);
+router16.use("/wound-healing", router_default10);
+router16.use("/wound_healing", router_default10);
+router16.use("/barrier-integrity", router_default11);
+router16.use("/barrier_integrity", router_default11);
+router16.use("/efficacy-assessment", router_default12);
+router16.use("/efficacy_assessment", router_default12);
+var router_default16 = router16;
 
 // apps/backend_service/src/main.ts
 async function fetchEnvByApi(apiUrl) {
@@ -7775,8 +8251,8 @@ async function init(app2) {
     }
     app2.use(cors());
     app2.use(cookieParser());
-    app2.use(express16.json({ limit: "50mb" }));
-    app2.use(express16.urlencoded({ limit: "50mb", extended: true }));
+    app2.use(express17.json({ limit: "50mb" }));
+    app2.use(express17.urlencoded({ limit: "50mb", extended: true }));
     app2.use((err, req, res, next) => {
       if (err instanceof SyntaxError && "body" in err) {
         return res.status(400).json({
@@ -7808,8 +8284,8 @@ async function init(app2) {
         apiResponse.SUCCESS_RESP(GlobalEnv, "Environment configuration details fetched successfully")
       );
     });
-    app2.use("/api/v1/oct/backend", router_default15);
-    app2.use("/api/v1/transcell/backend", router_default15);
+    app2.use("/api/v1/oct/backend", router_default16);
+    app2.use("/api/v1/transcell/backend", router_default16);
     app2.use((req, res) => {
       res.status(404).json({
         "meta": {
@@ -7845,7 +8321,7 @@ async function init(app2) {
     }
   }
 }
-var app = express16();
+var app = express17();
 var initPromise = init(app);
 var main_default = app;
 

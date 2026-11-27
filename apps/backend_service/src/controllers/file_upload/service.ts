@@ -38,6 +38,7 @@ export interface UploadFolderOptions {
     bucket?: string;
     includeBase64?: boolean;
     outputJsonPath?: string;
+    allowedExtensions?: string[];
 }
 
 export interface UploadFolderItemResult {
@@ -65,26 +66,69 @@ const IMAGE_EXTENSIONS = new Set([
     '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.bmp', '.tif', '.tiff', '.ico'
 ]);
 
-function isImageFilename(filename: string): boolean {
+const SYSTEM_IGNORED_FILES = new Set([
+    '.ds_store', 'thumbs.db', 'desktop.ini'
+]);
+
+const MIME_TYPE_MAP: Record<string, string> = {
+    // Images
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.svg': 'image/svg+xml',
+    '.bmp': 'image/bmp',
+    '.tif': 'image/tiff',
+    '.tiff': 'image/tiff',
+    '.ico': 'image/x-icon',
+    // Spreadsheets & tabular data
+    '.csv': 'text/csv',
+    '.tsv': 'text/tab-separated-values',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.xls': 'application/vnd.ms-excel',
+    '.xlsm': 'application/vnd.ms-excel.sheet.macroEnabled.12',
+    '.xlsb': 'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
+    '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+    // Documents & text data
+    '.pdf': 'application/pdf',
+    '.json': 'application/json',
+    '.txt': 'text/plain',
+    '.xml': 'application/xml',
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.ppt': 'application/vnd.ms-powerpoint',
+    '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    // Archives
+    '.zip': 'application/zip',
+    '.gz': 'application/gzip',
+    '.tar': 'application/x-tar',
+    // Media
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+};
+
+export function isImageFilename(filename: string): boolean {
     const ext = path.extname(filename).toLowerCase();
     return IMAGE_EXTENSIONS.has(ext);
 }
 
+function isUploadableFilename(filename: string, allowedExtensions?: string[]): boolean {
+    const base = path.basename(filename).toLowerCase();
+    if (base.startsWith('.') || SYSTEM_IGNORED_FILES.has(base)) {
+        return false;
+    }
+    if (Array.isArray(allowedExtensions) && allowedExtensions.length > 0) {
+        const ext = path.extname(filename).toLowerCase();
+        const normalized = allowedExtensions.map(e => (e.startsWith('.') ? e : `.${e}`).toLowerCase());
+        return normalized.includes(ext);
+    }
+    return true;
+}
+
 function getMimeTypeFromFilename(filename: string): string {
     const ext = path.extname(filename).toLowerCase();
-    switch (ext) {
-        case '.png': return 'image/png';
-        case '.jpg':
-        case '.jpeg': return 'image/jpeg';
-        case '.webp': return 'image/webp';
-        case '.gif': return 'image/gif';
-        case '.svg': return 'image/svg+xml';
-        case '.bmp': return 'image/bmp';
-        case '.tif':
-        case '.tiff': return 'image/tiff';
-        case '.ico': return 'image/x-icon';
-        default: return 'application/octet-stream';
-    }
+    return MIME_TYPE_MAP[ext] || 'application/octet-stream';
 }
 
 class FileUploadService {
@@ -137,7 +181,8 @@ class FileUploadService {
                 expiresIn = 5 * 24 * 3600, // 5 days default
                 bucket,
                 includeBase64 = false,
-                outputJsonPath = path.resolve(process.cwd(), 'docs', 'uploaded_files.json')
+                outputJsonPath = path.resolve(process.cwd(), 'docs', 'uploaded_files.json'),
+                allowedExtensions
             } = options;
 
             const itemsToProcess: Array<{
@@ -165,7 +210,7 @@ class FileUploadService {
                     const fullPath = path.join(resolvedPath, entry);
                     try {
                         const fileStat = fs.statSync(fullPath);
-                        if (fileStat.isFile() && isImageFilename(entry)) {
+                        if (fileStat.isFile() && isUploadableFilename(entry, allowedExtensions)) {
                             const buffer = fs.readFileSync(fullPath);
                             itemsToProcess.push({
                                 filename: entry,
@@ -183,10 +228,16 @@ class FileUploadService {
             // 2. Add files provided in request (multipart form-data or JSON array)
             if (files && Array.isArray(files)) {
                 for (const f of files) {
-                    const originalName = f.originalname || f.filename || 'image.png';
+                    const originalName = f.originalname || f.filename || 'uploaded_file';
+                    if (!isUploadableFilename(originalName, allowedExtensions)) {
+                        continue;
+                    }
                     const rawBase64 = f.file_base64 || f.fileBase64;
                     const buffer = f.buffer;
-                    const mimeType = f.mimetype || f.mimeType || getMimeTypeFromFilename(originalName);
+                    const rawMime = f.mimetype || f.mimeType;
+                    const mimeType = (rawMime && rawMime !== 'application/octet-stream')
+                        ? rawMime
+                        : getMimeTypeFromFilename(originalName);
 
                     itemsToProcess.push({
                         filename: originalName,
@@ -199,7 +250,7 @@ class FileUploadService {
             }
 
             if (itemsToProcess.length === 0) {
-                throw new Error('No valid image files found to upload.');
+                throw new Error('No valid files found to upload.');
             }
 
             // Ensure output directory exists and initialize JSON file
@@ -347,7 +398,8 @@ class FileUploadService {
                 folder = 'wound_healing',
                 bucket: customBucket,
                 includeBase64 = false,
-                outputJsonPath = path.resolve(process.cwd(), 'docs', 'uploaded_files_gcp.json')
+                outputJsonPath = path.resolve(process.cwd(), 'docs', 'uploaded_files_gcp.json'),
+                allowedExtensions
             } = options;
 
             const targetModule = options.module || folder;
@@ -388,7 +440,7 @@ class FileUploadService {
                     const fullPath = path.join(resolvedPath, entry);
                     try {
                         const fileStat = fs.statSync(fullPath);
-                        if (fileStat.isFile() && isImageFilename(entry)) {
+                        if (fileStat.isFile() && isUploadableFilename(entry, allowedExtensions)) {
                             const buffer = fs.readFileSync(fullPath);
                             itemsToProcess.push({
                                 filename: entry,
@@ -406,10 +458,16 @@ class FileUploadService {
             // 2. Add files provided in request (multipart form-data or JSON array)
             if (files && Array.isArray(files)) {
                 for (const f of files) {
-                    const originalName = f.originalname || f.filename || 'image.png';
+                    const originalName = f.originalname || f.filename || 'uploaded_file';
+                    if (!isUploadableFilename(originalName, allowedExtensions)) {
+                        continue;
+                    }
                     const rawBase64 = f.file_base64 || f.fileBase64;
                     const buffer = f.buffer;
-                    const mimeType = f.mimetype || f.mimeType || getMimeTypeFromFilename(originalName);
+                    const rawMime = f.mimetype || f.mimeType;
+                    const mimeType = (rawMime && rawMime !== 'application/octet-stream')
+                        ? rawMime
+                        : getMimeTypeFromFilename(originalName);
 
                     itemsToProcess.push({
                         filename: originalName,
@@ -422,7 +480,7 @@ class FileUploadService {
             }
 
             if (itemsToProcess.length === 0) {
-                throw new Error('No valid image files found to upload.');
+                throw new Error('No valid files found to upload.');
             }
 
             // Ensure output directory exists and initialize JSON file
@@ -433,7 +491,7 @@ class FileUploadService {
             fs.writeFileSync(outputJsonPath, JSON.stringify([], null, 2), 'utf-8');
 
             console.log(`\n========================================================`);
-            console.log(`🚀 [GCP Folder Upload] Found ${itemsToProcess.length} images to process`);
+            console.log(`🚀 [GCP Folder Upload] Found ${itemsToProcess.length} files to process`);
             console.log(`📁 Target GCP Module/Folder: "${cleanModule}"`);
             console.log(`🪣 Target GCP Bucket       : "${BUCKET_NAME}"`);
             console.log(`📝 Output JSON File        : ${outputJsonPath}`);
