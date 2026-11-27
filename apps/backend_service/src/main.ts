@@ -62,7 +62,19 @@ export async function init(app: any) {
       await connectWithRetry(GlobalEnv?.DB_CONNECTION_STRING);
       console.log('Database Connection Established');
     }
-    app.use(cors());
+    const corsOptions: cors.CorsOptions = {
+      origin: true,
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'ngrok-skip-browser-warning',
+        'X-Requested-With',
+      ],
+    };
+    app.use(cors(corsOptions));
+    app.options(/.*/, cors(corsOptions));
     app.use(cookieParser());
     app.use(express.json({ limit: "50mb" }));
     app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -119,6 +131,27 @@ export async function init(app: any) {
           "name": "page not found",
           "message": "Page not found"
         }
+      });
+    });
+
+    app.use((err: any, req: any, res: any, _next: any) => {
+      const origin = req.headers.origin;
+      if (origin) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+      } else {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+      }
+      const status = err?.status || err?.statusCode || 500;
+      res.status(status).json({
+        meta: {
+          status: false,
+          message: err?.message || 'Internal Server Error',
+        },
+        error: {
+          name: err?.name || 'InternalServerError',
+          message: err?.message || 'Internal Server Error',
+        },
       });
     });
 
