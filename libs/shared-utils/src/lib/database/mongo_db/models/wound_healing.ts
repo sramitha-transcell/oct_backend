@@ -5,14 +5,10 @@ import mongoosePaginate from "mongoose-paginate-v2";
 const imageItemSchema = new mongoose.Schema(
   {
     image_id: { type: String },
-    sample_group: { type: String },
-    time_hours: { type: mongoose.Schema.Types.Mixed },
     filename: { type: String },
-    mime_type: { type: String },
-    encoding: { type: String },
-    image_base64: { type: String },
+    sample_group: { type: String },
+    time_hours: [{ type: Number }],
     image_urls: [{ type: String }],
-    image_url: { type: String },
     width: { type: Number },
     height: { type: Number },
     detected_format: { type: String }
@@ -32,16 +28,9 @@ const woundHealingSchema = new mongoose.Schema(
     image_count: { type: Number },
     images: [imageItemSchema],
     results: { type: mongoose.Schema.Types.Mixed, default: {} },
-    graphs: { type: mongoose.Schema.Types.Mixed, default: [] },
+    graphs: { type: mongoose.Schema.Types.Mixed, default: {} },
     detected_wound_images: { type: mongoose.Schema.Types.Mixed, default: {} },
-    output_images: { type: mongoose.Schema.Types.Mixed, default: [] },
-    data: { type: mongoose.Schema.Types.Mixed },
-    meta: {
-      status: { type: mongoose.Schema.Types.Mixed, default: true },
-      message: { type: String, default: "Wound Healing Analysis Completed Successfully" }
-    },
-    message: { type: String, default: "Wound Healing Analysis Completed Successfully" },
-    success: { type: Boolean, default: true },
+    output_images: [{ type: mongoose.Schema.Types.Mixed }],
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -68,4 +57,3 @@ const WoundHealing = mongoose.model(
 
 export { WoundHealing };
 export default WoundHealing;
-

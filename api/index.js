@@ -821,14 +821,10 @@ import mongoosePaginate5 from "mongoose-paginate-v2";
 var imageItemSchema = new mongoose7.Schema(
   {
     image_id: { type: String },
-    sample_group: { type: String },
-    time_hours: { type: mongoose7.Schema.Types.Mixed },
     filename: { type: String },
-    mime_type: { type: String },
-    encoding: { type: String },
-    image_base64: { type: String },
+    sample_group: { type: String },
+    time_hours: [{ type: Number }],
     image_urls: [{ type: String }],
-    image_url: { type: String },
     width: { type: Number },
     height: { type: Number },
     detected_format: { type: String }
@@ -847,16 +843,9 @@ var woundHealingSchema = new mongoose7.Schema(
     image_count: { type: Number },
     images: [imageItemSchema],
     results: { type: mongoose7.Schema.Types.Mixed, default: {} },
-    graphs: { type: mongoose7.Schema.Types.Mixed, default: [] },
+    graphs: { type: mongoose7.Schema.Types.Mixed, default: {} },
     detected_wound_images: { type: mongoose7.Schema.Types.Mixed, default: {} },
-    output_images: { type: mongoose7.Schema.Types.Mixed, default: [] },
-    data: { type: mongoose7.Schema.Types.Mixed },
-    meta: {
-      status: { type: mongoose7.Schema.Types.Mixed, default: true },
-      message: { type: String, default: "Wound Healing Analysis Completed Successfully" }
-    },
-    message: { type: String, default: "Wound Healing Analysis Completed Successfully" },
-    success: { type: Boolean, default: true },
+    output_images: [{ type: mongoose7.Schema.Types.Mixed }],
     status: { type: String, default: "completed" },
     is_active: { type: Boolean, default: true },
     created_by_id: { type: Number },
@@ -1667,14 +1656,83 @@ var ListAdventitiousAgents = async (query, per_page, page_no, sort) => {
 };
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/wound_healing.ts
-var buildWoundHealingAggregationPipeline = (query, sort, skip, limit) => {
-  const projectCollection = Project.collection.collectionName;
-  const normalizedQuery = { ...query };
-  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
-    normalizedQuery.id = Number(normalizedQuery.id);
+var normalizeQuery = (query) => {
+  const normalized = { ...query };
+  if (normalized.id !== void 0 && !isNaN(Number(normalized.id))) {
+    normalized.id = Number(normalized.id);
   }
-  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
-    normalizedQuery.project_id = Number(normalizedQuery.project_id);
+  if (normalized.project_id !== void 0 && !isNaN(Number(normalized.project_id))) {
+    normalized.project_id = Number(normalized.project_id);
+  }
+  if (Array.isArray(normalized.$or)) {
+    normalized.$or = normalized.$or.map((cond) => {
+      const c = { ...cond };
+      if (c.id !== void 0 && !isNaN(Number(c.id))) {
+        c.id = Number(c.id);
+      }
+      if (c.project_id !== void 0 && !isNaN(Number(c.project_id))) {
+        c.project_id = Number(c.project_id);
+      }
+      return c;
+    });
+  }
+  if (Array.isArray(normalized.$and)) {
+    normalized.$and = normalized.$and.map((cond) => {
+      const c = { ...cond };
+      if (c.id !== void 0 && !isNaN(Number(c.id))) {
+        c.id = Number(c.id);
+      }
+      if (c.project_id !== void 0 && !isNaN(Number(c.project_id))) {
+        c.project_id = Number(c.project_id);
+      }
+      return c;
+    });
+  }
+  return normalized;
+};
+var buildWoundHealingAggregationPipeline = (query, sort, skip, limit, excludeHeavyFields = false) => {
+  const projectCollection = Project.collection.collectionName;
+  const normalizedQuery = normalizeQuery(query);
+  const projectStage = {
+    _id: 0,
+    id: "$id",
+    project_id: "$project_id",
+    category: "$category",
+    analysis_type: "$analysis_type",
+    patient_id: "$patient_id",
+    app_inputs: "$app_inputs",
+    image_count: "$image_count",
+    status: "$status",
+    is_active: "$is_active",
+    created_by_id: "$created_by_id",
+    updated_by_id: "$updated_by_id",
+    createdAt: "$createdAt",
+    updatedAt: "$updatedAt",
+    project: {
+      $cond: {
+        if: { $ifNull: ["$project_details", false] },
+        then: {
+          id: "$project_details.id",
+          project_name: "$project_details.project_name",
+          project_unique_id: "$project_details.project_unique_id",
+          batch_no: "$project_details.batch_no",
+          experimental_model: "$project_details.experimental_model",
+          test_drug: "$project_details.test_drug",
+          reference_drug: "$project_details.reference_drug",
+          status: "$project_details.status",
+          is_active: "$project_details.is_active"
+        },
+        else: null
+      }
+    }
+  };
+  if (!excludeHeavyFields) {
+    projectStage.calculation_method = "$calculation_method";
+    projectStage.images = "$images";
+    projectStage.results = "$results";
+    projectStage.graphs = "$graphs";
+    projectStage.detected_wound_images = "$detected_wound_images";
+    projectStage.output_images = "$output_images";
   }
   const pipeline = [
     { $match: normalizedQuery },
@@ -1693,58 +1751,16 @@ var buildWoundHealingAggregationPipeline = (query, sort, skip, limit) => {
       }
     },
     {
-      $project: {
-        _id: 0,
-        id: "$id",
-        project_id: "$project_id",
-        category: "$category",
-        analysis_type: "$analysis_type",
-        patient_id: "$patient_id",
-        calculation_method: "$calculation_method",
-        app_inputs: "$app_inputs",
-        image_count: "$image_count",
-        images: "$images",
-        results: "$results",
-        graphs: "$graphs",
-        detected_wound_images: "$detected_wound_images",
-        output_images: "$output_images",
-        data: "$data",
-        meta: "$meta",
-        message: "$message",
-        success: "$success",
-        status: "$status",
-        is_active: "$is_active",
-        created_by_id: "$created_by_id",
-        updated_by_id: "$updated_by_id",
-        createdAt: "$createdAt",
-        updatedAt: "$updatedAt",
-        project: {
-          $cond: {
-            if: { $ifNull: ["$project_details", false] },
-            then: {
-              id: "$project_details.id",
-              project_name: "$project_details.project_name",
-              project_unique_id: "$project_details.project_unique_id",
-              batch_no: "$project_details.batch_no",
-              experimental_model: "$project_details.experimental_model",
-              test_drug: "$project_details.test_drug",
-              reference_drug: "$project_details.reference_drug",
-              status: "$project_details.status",
-              is_active: "$project_details.is_active"
-            },
-            else: null
-          }
-        }
-      }
+      $project: projectStage
     }
   ];
   if (sort && Object.keys(sort).length) {
     pipeline.push({ $sort: sort });
   }
-  if (typeof skip === "number") {
+  if (typeof skip === "number" && skip > 0) {
     pipeline.push({ $skip: skip });
   }
-  if (typeof limit === "number") {
+  if (typeof limit === "number" && limit > 0) {
     pipeline.push({ $limit: limit });
   }
   return pipeline;
@@ -1756,17 +1772,11 @@ var GetWoundHealing = async (query) => {
   return data && data.length > 0 ? data[0] : null;
 };
 var ListWoundHealing = async (query, per_page, page_no, sort) => {
-  const normalizedQuery = { ...query };
-  if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
-    normalizedQuery.id = Number(normalizedQuery.id);
-  }
-  if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
-    normalizedQuery.project_id = Number(normalizedQuery.project_id);
-  }
+  const normalizedQuery = normalizeQuery(query);
   const total_record = await WoundHealing.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await WoundHealing.aggregate(
-      buildWoundHealingAggregationPipeline(query, sort)
+      buildWoundHealingAggregationPipeline(query, sort, void 0, void 0, true)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -1778,7 +1788,7 @@ var ListWoundHealing = async (query, per_page, page_no, sort) => {
   }
   const skip_record = (page_no - 1) * per_page;
   const resp = await WoundHealing.aggregate(
-    buildWoundHealingAggregationPipeline(query, sort, skip_record, per_page)
+    buildWoundHealingAggregationPipeline(query, sort, skip_record, per_page, true)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
@@ -1789,9 +1799,22 @@ var ListWoundHealing = async (query, per_page, page_no, sort) => {
   };
   return { resp, pagination };
 };
+var UpsertWoundHealing = async (query, data) => {
+  const normalizedQuery = normalizeQuery(query);
+  const existing = await WoundHealing.findOne(normalizedQuery);
+  if (!existing && data.id == null) {
+    const latestDoc = await WoundHealing.findOne({}, {}, { sort: { id: -1 } });
+    data.id = latestDoc?.id ? latestDoc.id + 1 : 1;
+  }
+  return await WoundHealing.findOneAndUpdate(normalizedQuery, data, {
+    upsert: true,
+    new: true,
+    setDefaultsOnInsert: true
+  });
+};
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/hypersensitivity.ts
-var normalizeQuery = (query) => {
+var normalizeQuery2 = (query) => {
   const normalized = { ...query };
   if (normalized.id !== void 0 && !isNaN(Number(normalized.id))) {
     normalized.id = Number(normalized.id);
@@ -1827,7 +1850,7 @@ var normalizeQuery = (query) => {
 };
 var buildHypersensitivityAggregationPipeline = (query, sort, skip, limit) => {
   const projectCollection = Project.collection.collectionName;
-  const normalizedQuery = normalizeQuery(query);
+  const normalizedQuery = normalizeQuery2(query);
   const pipeline = [
     { $match: normalizedQuery },
     {
@@ -1903,7 +1926,7 @@ var GetHypersensitivity = async (query) => {
   return data && data.length > 0 ? data[0] : null;
 };
 var ListHypersensitivity = async (query, per_page, page_no, sort) => {
-  const normalizedQuery = normalizeQuery(query);
+  const normalizedQuery = normalizeQuery2(query);
   const total_record = await Hypersensitivity.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await Hypersensitivity.aggregate(
@@ -1931,7 +1954,7 @@ var ListHypersensitivity = async (query, per_page, page_no, sort) => {
   return { resp, pagination };
 };
 var UpsertHypersensitivity = async (query, data) => {
-  const normalizedQuery = normalizeQuery(query);
+  const normalizedQuery = normalizeQuery2(query);
   let existing = await Hypersensitivity.findOne(normalizedQuery);
   if (!existing) {
     if (data.id == null) {
@@ -5157,7 +5180,7 @@ var WoundHealingService = class {
   }
   async upsert(query, data) {
     try {
-      return await upsertDocument(WoundHealing, query, data);
+      return await UpsertWoundHealing(query, data);
     } catch (err) {
       console.log("Error ====>>>", err);
       throw err;
@@ -5201,56 +5224,53 @@ var service_default8 = WoundHealingService;
 // apps/backend_service/src/controllers/efficacy_assessment/wound_healing/handler.ts
 var newService8 = new service_default8();
 var jsonWebToken8 = new JsonWebToken();
+function normalizePayload4(body, query) {
+  if (!body || typeof body !== "object") {
+    body = {};
+  }
+  if (body.data && typeof body.data === "object" && !Array.isArray(body.data)) {
+    body = { ...body.data, ...body };
+    delete body.data;
+  }
+  if ((body.project_id === void 0 || body.project_id === null || body.project_id === "") && query?.project_id) {
+    body.project_id = query.project_id;
+  }
+  if (body.project_id !== void 0 && body.project_id !== null && !isNaN(Number(body.project_id))) {
+    body.project_id = Number(body.project_id);
+  }
+  if (body.id !== void 0 && body.id !== null && !isNaN(Number(body.id))) {
+    body.id = Number(body.id);
+  }
+  if (!body.category) {
+    body.category = "efficacy_assessment";
+  }
+  if (body.status === void 0) {
+    body.status = "completed";
+  }
+  if (body.is_active === void 0) {
+    body.is_active = true;
+  }
+  return body;
+}
 var Handler8 = class {
   async create(req, res, next) {
     try {
       let { body, headers, query } = req;
+      let decoded = {};
       if (headers?.authorization) {
         let token = headers.authorization.split(" ")[1];
         if (token) {
           try {
-            let decoded = await jsonWebToken8.verify(token);
-            body.created_by_id = decoded?.ID;
+            decoded = await jsonWebToken8.verify(token);
           } catch {
           }
         }
       }
-      if (!body?.project_id && query?.project_id) {
-        body.project_id = query.project_id;
-      }
-      if (!body?.category) {
-        body.category = "efficacy_assessment";
-      }
-      if (body?.data) {
-        if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
-        if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
-        if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
-        if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
-        if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
-        if (!body.images && body.data.images) body.images = body.data.images;
-        if (!body.results && body.data.results) body.results = body.data.results;
-        if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
-        if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
-        if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
-      } else {
-        body.data = {
-          analysis_type: body.analysis_type,
-          patient_id: body.patient_id,
-          calculation_method: body.calculation_method,
-          app_inputs: body.app_inputs,
-          image_count: body.image_count || body.images?.length,
-          images: body.images,
-          results: body.results,
-          graphs: body.graphs,
-          detected_wound_images: body.detected_wound_images,
-          output_images: body.output_images
-        };
-      }
-      if (body?.meta) {
-        if (body.meta.message) body.message = body.meta.message;
-        if (body.meta.status !== void 0) body.success = body.meta.status;
-      }
+      body = normalizePayload4(body, query);
       body.is_active = true;
+      if (decoded?.ID) {
+        body.created_by_id = decoded?.ID;
+      }
       body.createdAt = /* @__PURE__ */ new Date();
       let resp = await newService8.create(body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Created Successfully"));
@@ -5260,52 +5280,36 @@ var Handler8 = class {
   }
   async upsert(req, res, next) {
     try {
-      let { body } = req;
+      let { body, headers, query: reqQuery } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken8.verify(token);
+          } catch {
+          }
+        }
+      }
+      body = normalizePayload4(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
-      if (body?.data) {
-        if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
-        if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
-        if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
-        if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
-        if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
-        if (!body.images && body.data.images) body.images = body.data.images;
-        if (!body.results && body.data.results) body.results = body.data.results;
-        if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
-        if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
-        if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
-      } else {
-        body.data = {
-          analysis_type: body.analysis_type,
-          patient_id: body.patient_id,
-          calculation_method: body.calculation_method,
-          app_inputs: body.app_inputs,
-          image_count: body.image_count || body.images?.length,
-          images: body.images,
-          results: body.results,
-          graphs: body.graphs,
-          detected_wound_images: body.detected_wound_images,
-          output_images: body.output_images
-        };
+      if (decoded?.ID) {
+        body.updated_by_id = decoded?.ID;
       }
       let query = {};
-      if (body?.id) {
-        query.id = body.id;
-      } else if (body?.category && body?.project_id) {
+      if (body?.id !== void 0 && !isNaN(Number(body.id))) {
+        query = { id: Number(body.id) };
+      } else if (body?.project_id !== void 0 && body?.category) {
         query = {
-          "$and": [
-            { "category": body?.category },
-            { "project_id": body?.project_id }
+          $and: [
+            { project_id: Number(body.project_id) },
+            { category: body.category }
           ]
         };
-      } else if (body?.project_id) {
-        query = {
-          "$and": [
-            { "category": body?.category || "efficacy_assessment" },
-            { "project_id": body?.project_id }
-          ]
-        };
+      } else if (body?.project_id !== void 0) {
+        query = { project_id: Number(body.project_id) };
       } else {
-        query = { "category": body?.category || "efficacy_assessment" };
+        query = { category: body?.category || "efficacy_assessment" };
       }
       let resp = await newService8.upsert(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Upserted Successfully"));
@@ -5315,36 +5319,21 @@ var Handler8 = class {
   }
   async update(req, res, next) {
     try {
-      let { body, params } = req;
+      let { body, params, query: reqQuery } = req;
+      body = normalizePayload4(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
-      if (body?.data) {
-        if (!body.analysis_type && body.data.analysis_type) body.analysis_type = body.data.analysis_type;
-        if (!body.patient_id && body.data.patient_id) body.patient_id = body.data.patient_id;
-        if (!body.calculation_method && body.data.calculation_method) body.calculation_method = body.data.calculation_method;
-        if (!body.app_inputs && body.data.app_inputs) body.app_inputs = body.data.app_inputs;
-        if (!body.image_count && body.data.image_count) body.image_count = body.data.image_count;
-        if (!body.images && body.data.images) body.images = body.data.images;
-        if (!body.results && body.data.results) body.results = body.data.results;
-        if (!body.graphs && body.data.graphs) body.graphs = body.data.graphs;
-        if (!body.detected_wound_images && body.data.detected_wound_images) body.detected_wound_images = body.data.detected_wound_images;
-        if (!body.output_images && body.data.output_images) body.output_images = body.data.output_images;
-      } else {
-        body.data = {
-          analysis_type: body.analysis_type,
-          patient_id: body.patient_id,
-          calculation_method: body.calculation_method,
-          app_inputs: body.app_inputs,
-          image_count: body.image_count || body.images?.length,
-          images: body.images,
-          results: body.results,
-          graphs: body.graphs,
-          detected_wound_images: body.detected_wound_images,
-          output_images: body.output_images
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
         };
+      } else {
+        query = { id: idParam };
       }
-      let query = {
-        "id": params?.id
-      };
       let resp = await newService8.update(query, body);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Updated Successfully"));
     } catch (err) {
@@ -5354,9 +5343,18 @@ var Handler8 = class {
   async delete(req, res, next) {
     try {
       let { params } = req;
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService8.delete(query);
       return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Deleted Successfully"));
     } catch (err) {
@@ -5366,9 +5364,18 @@ var Handler8 = class {
   async get(req, res, next) {
     try {
       let { params } = req;
-      let query = {
-        "id": params?.id
-      };
+      let idParam = params?.id;
+      let query = {};
+      if (idParam !== void 0 && !isNaN(Number(idParam))) {
+        query = {
+          $or: [
+            { id: Number(idParam) },
+            { project_id: Number(idParam) }
+          ]
+        };
+      } else {
+        query = { id: idParam };
+      }
       let resp = await newService8.get(query);
       if (resp) {
         return res.status(200).json(apiResponse.SUCCESS_RESP(resp, "WoundHealing Retrieved Successfully"));
@@ -5426,39 +5433,18 @@ var handler_default8 = Handler8;
 import { z as z8 } from "zod";
 var ImageItemSchema = z8.object({
   image_id: z8.string().optional(),
+  filename: z8.string().optional(),
   sample_group: z8.string().optional(),
   time_hours: z8.union([z8.number(), z8.array(z8.number()), z8.string()]).optional(),
-  filename: z8.string().optional(),
-  mime_type: z8.string().optional(),
-  encoding: z8.string().optional(),
-  image_base64: z8.string().optional(),
   image_urls: z8.array(z8.string()).optional(),
-  image_url: z8.string().optional(),
   width: z8.number().optional(),
   height: z8.number().optional(),
   detected_format: z8.string().optional()
 }).passthrough();
-var WoundHealingDataSchema = z8.object({
-  analysis_type: z8.string().optional(),
-  patient_id: z8.string().optional(),
-  calculation_method: z8.any().optional(),
-  app_inputs: z8.any().optional(),
-  image_count: z8.number().optional(),
-  images: z8.array(ImageItemSchema).optional(),
-  results: z8.any().optional(),
-  graphs: z8.any().optional(),
-  detected_wound_images: z8.any().optional(),
-  output_images: z8.any().optional()
-}).passthrough();
-var MetaSchema = z8.object({
-  status: z8.any().optional(),
-  message: z8.string().optional()
-}).passthrough();
 var WoundHealingSchema = z8.object({
+  id: z8.union([z8.number(), z8.string()]).optional(),
   project_id: z8.union([z8.number(), z8.string()]).optional(),
   category: z8.string().optional(),
-  meta: MetaSchema.optional(),
-  data: WoundHealingDataSchema.optional(),
   analysis_type: z8.string().optional(),
   patient_id: z8.string().optional(),
   calculation_method: z8.any().optional(),
@@ -5469,13 +5455,14 @@ var WoundHealingSchema = z8.object({
   graphs: z8.any().optional(),
   detected_wound_images: z8.any().optional(),
   output_images: z8.any().optional(),
-  message: z8.string().optional(),
-  success: z8.boolean().optional(),
   status: z8.string().optional(),
-  is_active: z8.boolean().optional()
+  is_active: z8.boolean().optional(),
+  created_by_id: z8.number().optional(),
+  updated_by_id: z8.number().optional()
 }).passthrough();
 function validateWoundHealing(req, res, next) {
-  const result = WoundHealingSchema.safeParse(req.body);
+  const payload = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) ? { ...req.body.data, ...req.body } : req.body;
+  const result = WoundHealingSchema.safeParse(payload);
   if (!result.success) {
     const issues = result?.error?.issues || [];
     return res.status(500).json(apiResponse.FAILURE_RESP({}, issues, "Validation Failed"));
@@ -5553,7 +5540,7 @@ var service_default9 = BarrierIntegrityService;
 // apps/backend_service/src/controllers/efficacy_assessment/barrier_integrity/handler.ts
 var newService9 = new service_default9();
 var jsonWebToken9 = new JsonWebToken();
-function normalizePayload4(body, query) {
+function normalizePayload5(body, query) {
   if (!body || typeof body !== "object") {
     body = {};
   }
@@ -5598,7 +5585,7 @@ var Handler9 = class {
           }
         }
       }
-      body = normalizePayload4(body, query);
+      body = normalizePayload5(body, query);
       body.is_active = true;
       if (decoded?.ID) {
         body.created_by_id = decoded?.ID;
@@ -5623,7 +5610,7 @@ var Handler9 = class {
           }
         }
       }
-      body = normalizePayload4(body, reqQuery);
+      body = normalizePayload5(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
       if (decoded?.ID) {
         body.updated_by_id = decoded?.ID;
@@ -5652,7 +5639,7 @@ var Handler9 = class {
   async update(req, res, next) {
     try {
       let { body, params, query: reqQuery } = req;
-      body = normalizePayload4(body, reqQuery);
+      body = normalizePayload5(body, reqQuery);
       body.updatedAt = /* @__PURE__ */ new Date();
       let idParam = params?.id;
       let query = {};
@@ -7892,9 +7879,9 @@ var Handler12 = class {
       }
       if (resp?.is_active === false) {
         return res.status(404).json(apiResponse.FAILURE_RESP({}, {
-          name: "User Not Found",
-          message: "User Not Found"
-        }, "User Not Found"));
+          name: "User is Inactive",
+          message: "User is Inactive"
+        }, "User is Inactive"));
       }
       if (resp?.password !== body?.password) {
         return res.status(500).json(apiResponse.FAILURE_RESP({}, {

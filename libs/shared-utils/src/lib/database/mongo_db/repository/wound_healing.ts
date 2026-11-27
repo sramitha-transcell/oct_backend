@@ -2,20 +2,92 @@ import mongoose from 'mongoose';
 import { WoundHealing } from '../models/wound_healing';
 import { Project } from '../models/project';
 
+const normalizeQuery = (query: any) => {
+    const normalized = { ...query };
+    if (normalized.id !== undefined && !isNaN(Number(normalized.id))) {
+        normalized.id = Number(normalized.id);
+    }
+    if (normalized.project_id !== undefined && !isNaN(Number(normalized.project_id))) {
+        normalized.project_id = Number(normalized.project_id);
+    }
+    if (Array.isArray(normalized.$or)) {
+        normalized.$or = normalized.$or.map((cond: any) => {
+            const c = { ...cond };
+            if (c.id !== undefined && !isNaN(Number(c.id))) {
+                c.id = Number(c.id);
+            }
+            if (c.project_id !== undefined && !isNaN(Number(c.project_id))) {
+                c.project_id = Number(c.project_id);
+            }
+            return c;
+        });
+    }
+    if (Array.isArray(normalized.$and)) {
+        normalized.$and = normalized.$and.map((cond: any) => {
+            const c = { ...cond };
+            if (c.id !== undefined && !isNaN(Number(c.id))) {
+                c.id = Number(c.id);
+            }
+            if (c.project_id !== undefined && !isNaN(Number(c.project_id))) {
+                c.project_id = Number(c.project_id);
+            }
+            return c;
+        });
+    }
+    return normalized;
+};
+
 const buildWoundHealingAggregationPipeline = (
     query: any,
     sort: any,
     skip?: number,
-    limit?: number
+    limit?: number,
+    excludeHeavyFields: boolean = false
 ) => {
     const projectCollection = Project.collection.collectionName;
+    const normalizedQuery = normalizeQuery(query);
 
-    const normalizedQuery = { ...query };
-    if (normalizedQuery.id !== undefined && !isNaN(Number(normalizedQuery.id))) {
-        normalizedQuery.id = Number(normalizedQuery.id);
-    }
-    if (normalizedQuery.project_id !== undefined && !isNaN(Number(normalizedQuery.project_id))) {
-        normalizedQuery.project_id = Number(normalizedQuery.project_id);
+    const projectStage: Record<string, any> = {
+        _id: 0,
+        id: '$id',
+        project_id: '$project_id',
+        category: '$category',
+        analysis_type: '$analysis_type',
+        patient_id: '$patient_id',
+        app_inputs: '$app_inputs',
+        image_count: '$image_count',
+        status: '$status',
+        is_active: '$is_active',
+        created_by_id: '$created_by_id',
+        updated_by_id: '$updated_by_id',
+        createdAt: '$createdAt',
+        updatedAt: '$updatedAt',
+        project: {
+            $cond: {
+                if: { $ifNull: ['$project_details', false] },
+                then: {
+                    id: '$project_details.id',
+                    project_name: '$project_details.project_name',
+                    project_unique_id: '$project_details.project_unique_id',
+                    batch_no: '$project_details.batch_no',
+                    experimental_model: '$project_details.experimental_model',
+                    test_drug: '$project_details.test_drug',
+                    reference_drug: '$project_details.reference_drug',
+                    status: '$project_details.status',
+                    is_active: '$project_details.is_active',
+                },
+                else: null,
+            },
+        },
+    };
+
+    if (!excludeHeavyFields) {
+        projectStage.calculation_method = '$calculation_method';
+        projectStage.images = '$images';
+        projectStage.results = '$results';
+        projectStage.graphs = '$graphs';
+        projectStage.detected_wound_images = '$detected_wound_images';
+        projectStage.output_images = '$output_images';
     }
 
     const pipeline: mongoose.PipelineStage[] = [
@@ -35,49 +107,7 @@ const buildWoundHealingAggregationPipeline = (
             },
         },
         {
-            $project: {
-                _id: 0,
-                id: '$id',
-                project_id: '$project_id',
-                category: '$category',
-                analysis_type: '$analysis_type',
-                patient_id: '$patient_id',
-                calculation_method: '$calculation_method',
-                app_inputs: '$app_inputs',
-                image_count: '$image_count',
-                images: '$images',
-                results: '$results',
-                graphs: '$graphs',
-                detected_wound_images: '$detected_wound_images',
-                output_images: '$output_images',
-                data: '$data',
-                meta: '$meta',
-                message: '$message',
-                success: '$success',
-                status: '$status',
-                is_active: '$is_active',
-                created_by_id: '$created_by_id',
-                updated_by_id: '$updated_by_id',
-                createdAt: '$createdAt',
-                updatedAt: '$updatedAt',
-                project: {
-                    $cond: {
-                        if: { $ifNull: ['$project_details', false] },
-                        then: {
-                            id: '$project_details.id',
-                            project_name: '$project_details.project_name',
-                            project_unique_id: '$project_details.project_unique_id',
-                            batch_no: '$project_details.batch_no',
-                            experimental_model: '$project_details.experimental_model',
-                            test_drug: '$project_details.test_drug',
-                            reference_drug: '$project_details.reference_drug',
-                            status: '$project_details.status',
-                            is_active: '$project_details.is_active',
-                        },
-                        else: null,
-                    },
-                },
-            },
+            $project: projectStage,
         },
     ];
 
@@ -85,11 +115,11 @@ const buildWoundHealingAggregationPipeline = (
         pipeline.push({ $sort: sort });
     }
 
-    if (typeof skip === 'number') {
+    if (typeof skip === 'number' && skip > 0) {
         pipeline.push({ $skip: skip });
     }
 
-    if (typeof limit === 'number') {
+    if (typeof limit === 'number' && limit > 0) {
         pipeline.push({ $limit: limit });
     }
 
@@ -101,11 +131,13 @@ const CreateWoundHealing = async (data: any) => {
 };
 
 const UpdateWoundHealing = async (query: any, data: any) => {
-    return await WoundHealing.findOneAndUpdate(query, data, { new: true });
+    const normalizedQuery = normalizeQuery(query);
+    return await WoundHealing.findOneAndUpdate(normalizedQuery, data, { new: true });
 };
 
 const DeleteWoundHealing = async (query: any) => {
-    return await WoundHealing.deleteOne(query);
+    const normalizedQuery = normalizeQuery(query);
+    return await WoundHealing.deleteOne(normalizedQuery);
 };
 
 const GetWoundHealing = async (query: any) => {
@@ -116,19 +148,13 @@ const GetWoundHealing = async (query: any) => {
 };
 
 const ListWoundHealing = async (query: any, per_page: number, page_no: number, sort: any) => {
-    const normalizedQuery = { ...query };
-    if (normalizedQuery.id !== undefined && !isNaN(Number(normalizedQuery.id))) {
-        normalizedQuery.id = Number(normalizedQuery.id);
-    }
-    if (normalizedQuery.project_id !== undefined && !isNaN(Number(normalizedQuery.project_id))) {
-        normalizedQuery.project_id = Number(normalizedQuery.project_id);
-    }
+    const normalizedQuery = normalizeQuery(query);
 
     const total_record = await WoundHealing.countDocuments(normalizedQuery);
 
     if (per_page === -1) {
         const resp = await WoundHealing.aggregate(
-            buildWoundHealingAggregationPipeline(query, sort)
+            buildWoundHealingAggregationPipeline(query, sort, undefined, undefined, true)
         ).exec();
 
         const pagination = {
@@ -144,7 +170,7 @@ const ListWoundHealing = async (query: any, per_page: number, page_no: number, s
     const skip_record = (page_no - 1) * per_page;
 
     const resp = await WoundHealing.aggregate(
-        buildWoundHealingAggregationPipeline(query, sort, skip_record, per_page)
+        buildWoundHealingAggregationPipeline(query, sort, skip_record, per_page, true)
     ).exec();
 
     const total_pages = Math.ceil(total_record / per_page);
@@ -160,7 +186,8 @@ const ListWoundHealing = async (query: any, per_page: number, page_no: number, s
 };
 
 const GetPaginationForWoundHealing = async (query: any, per_page: number, page_no: number) => {
-    const total_record = await WoundHealing.countDocuments(query);
+    const normalizedQuery = normalizeQuery(query);
+    const total_record = await WoundHealing.countDocuments(normalizedQuery);
 
     if (per_page === -1) {
         return {
@@ -182,11 +209,22 @@ const GetPaginationForWoundHealing = async (query: any, per_page: number, page_n
 };
 
 const GetCountForWoundHealing = async (query: any) => {
-    return await WoundHealing.countDocuments(query);
+    const normalizedQuery = normalizeQuery(query);
+    return await WoundHealing.countDocuments(normalizedQuery);
 };
 
 const UpsertWoundHealing = async (query: any, data: any) => {
-    return await WoundHealing.findOneAndUpdate(query, data, { upsert: true, new: true });
+    const normalizedQuery = normalizeQuery(query);
+    const existing = await WoundHealing.findOne(normalizedQuery);
+    if (!existing && data.id == null) {
+        const latestDoc: any = await WoundHealing.findOne({}, {}, { sort: { id: -1 } });
+        data.id = latestDoc?.id ? latestDoc.id + 1 : 1;
+    }
+    return await WoundHealing.findOneAndUpdate(normalizedQuery, data, {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+    });
 };
 
 export {
@@ -200,4 +238,3 @@ export {
     GetPaginationForWoundHealing,
     GetCountForWoundHealing,
 };
-

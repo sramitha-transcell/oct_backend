@@ -3,7 +3,7 @@ import {
     createDocument,
     updateDocument,
     deleteDocument,
-    upsertDocument,
+    UpsertWoundHealing,
     ListWoundHealing,
     GetWoundHealing
 } from '@oct-backend/shared-utils';
@@ -19,7 +19,7 @@ class WoundHealingService {
     }
     async upsert(query: any, data: any) {
         try {
-            return await upsertDocument(WoundHealing, query, data);
+            return await UpsertWoundHealing(query, data);
         } catch (err) {
             console.log("Error ====>>>", err);
             throw err;
@@ -60,4 +60,3 @@ class WoundHealingService {
 }
 
 export default WoundHealingService;
-

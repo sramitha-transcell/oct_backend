@@ -39,9 +39,9 @@ class Handler {
 
             if (resp?.is_active === false) {
                 return res.status(404).json(apiResponse.FAILURE_RESP({}, {
-                    name: "User Not Found",
-                    message: "User Not Found"
-                }, "User Not Found"));
+                    name: "User is Inactive",
+                    message: "User is Inactive"
+                }, "User is Inactive"));
             }
 
             // Check password separately
