@@ -3542,9 +3542,23 @@ var Handler2 = class {
   }
   async list(req, res, next) {
     try {
-      let { query } = req;
+      let { query, headers } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken2.verify(token);
+          } catch {
+          }
+        }
+      }
       let filterQuery = {};
       let and_conditions = [];
+      const roleCode = decoded?.role?.code;
+      if (typeof roleCode === "string" && roleCode.toUpperCase() === "USER") {
+        and_conditions.push({ status: { $ne: "new" } });
+      }
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
@@ -3893,9 +3907,23 @@ var Handler3 = class {
   }
   async list(req, res, next) {
     try {
-      let { query } = req;
+      let { query, headers } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken3.verify(token);
+          } catch {
+          }
+        }
+      }
       let filterQuery = {};
       let and_conditions = [];
+      const roleCode = decoded?.role?.code;
+      if (typeof roleCode === "string" && roleCode.toUpperCase() === "USER") {
+        and_conditions.push({ status: { $ne: "new" } });
+      }
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
@@ -3920,8 +3948,12 @@ var Handler3 = class {
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
+      if (and_conditions.length > 0) {
+        filterQuery = {
+          ...filterQuery,
+          "$and": and_conditions
+        };
+      }
       let resp = await newService3.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "NociceptionAssay retrieved Successfully"));
     } catch (err) {
@@ -4459,9 +4491,23 @@ var Handler5 = class {
   }
   async list(req, res, next) {
     try {
-      let { query } = req;
+      let { query, headers } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken5.verify(token);
+          } catch {
+          }
+        }
+      }
       let filterQuery = {};
       let and_conditions = [];
+      const roleCode = decoded?.role?.code;
+      if (typeof roleCode === "string" && roleCode.toUpperCase() === "USER") {
+        and_conditions.push({ status: { $ne: "new" } });
+      }
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
@@ -4489,8 +4535,12 @@ var Handler5 = class {
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
+      if (and_conditions.length > 0) {
+        filterQuery = {
+          ...filterQuery,
+          "$and": and_conditions
+        };
+      }
       let resp = await newService5.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "InducedInflammation retrieved Successfully"));
     } catch (err) {
@@ -4785,9 +4835,23 @@ var Handler6 = class {
   }
   async list(req, res, next) {
     try {
-      let { query } = req;
+      let { query, headers } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken6.verify(token);
+          } catch {
+          }
+        }
+      }
       let filterQuery = {};
       let and_conditions = [];
+      const roleCode = decoded?.role?.code;
+      if (typeof roleCode === "string" && roleCode.toUpperCase() === "USER") {
+        and_conditions.push({ status: { $ne: "new" } });
+      }
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
@@ -4812,8 +4876,12 @@ var Handler6 = class {
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
+      if (and_conditions.length > 0) {
+        filterQuery = {
+          ...filterQuery,
+          "$and": and_conditions
+        };
+      }
       let resp = await newService6.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "Hypersensitivity retrieved Successfully"));
     } catch (err) {
@@ -5076,9 +5144,23 @@ var Handler7 = class {
   }
   async list(req, res, next) {
     try {
-      let { query } = req;
+      let { query, headers } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken7.verify(token);
+          } catch {
+          }
+        }
+      }
       let filterQuery = {};
       let and_conditions = [];
+      const roleCode = decoded?.role?.code;
+      if (typeof roleCode === "string" && roleCode.toUpperCase() === "USER") {
+        and_conditions.push({ status: { $ne: "new" } });
+      }
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
@@ -5100,8 +5182,12 @@ var Handler7 = class {
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
+      if (and_conditions.length > 0) {
+        filterQuery = {
+          ...filterQuery,
+          "$and": and_conditions
+        };
+      }
       let resp = await newService7.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "MycoplasmaTesting retrieved Successfully"));
     } catch (err) {
@@ -5391,9 +5477,23 @@ var Handler8 = class {
   }
   async list(req, res, next) {
     try {
-      let { query } = req;
+      let { query, headers } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken8.verify(token);
+          } catch {
+          }
+        }
+      }
       let filterQuery = {};
       let and_conditions = [];
+      const roleCode = decoded?.role?.code;
+      if (typeof roleCode === "string" && roleCode.toUpperCase() === "USER") {
+        and_conditions.push({ status: { $ne: "new" } });
+      }
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
@@ -5418,8 +5518,12 @@ var Handler8 = class {
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
+      if (and_conditions.length > 0) {
+        filterQuery = {
+          ...filterQuery,
+          "$and": and_conditions
+        };
+      }
       let resp = await newService8.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "WoundHealing retrieved Successfully"));
     } catch (err) {
@@ -5710,9 +5814,23 @@ var Handler9 = class {
   }
   async list(req, res, next) {
     try {
-      let { query } = req;
+      let { query, headers } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken9.verify(token);
+          } catch {
+          }
+        }
+      }
       let filterQuery = {};
       let and_conditions = [];
+      const roleCode = decoded?.role?.code;
+      if (typeof roleCode === "string" && roleCode.toUpperCase() === "USER") {
+        and_conditions.push({ status: { $ne: "new" } });
+      }
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
@@ -5731,8 +5849,12 @@ var Handler9 = class {
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
+      if (and_conditions.length > 0) {
+        filterQuery = {
+          ...filterQuery,
+          "$and": and_conditions
+        };
+      }
       let resp = await newService9.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "BarrierIntegrity retrieved Successfully"));
     } catch (err) {
@@ -8236,7 +8358,19 @@ async function init(app2) {
       await connectWithRetry(GlobalEnv?.DB_CONNECTION_STRING);
       console.log("Database Connection Established");
     }
-    app2.use(cors());
+    const corsOptions = {
+      origin: true,
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "ngrok-skip-browser-warning",
+        "X-Requested-With"
+      ]
+    };
+    app2.use(cors(corsOptions));
+    app2.options(/.*/, cors(corsOptions));
     app2.use(cookieParser());
     app2.use(express17.json({ limit: "50mb" }));
     app2.use(express17.urlencoded({ limit: "50mb", extended: true }));
@@ -8282,6 +8416,26 @@ async function init(app2) {
         "error": {
           "name": "page not found",
           "message": "Page not found"
+        }
+      });
+    });
+    app2.use((err, req, res, _next) => {
+      const origin = req.headers.origin;
+      if (origin) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Access-Control-Allow-Credentials", "true");
+      } else {
+        res.setHeader("Access-Control-Allow-Origin", "*");
+      }
+      const status = err?.status || err?.statusCode || 500;
+      res.status(status).json({
+        meta: {
+          status: false,
+          message: err?.message || "Internal Server Error"
+        },
+        error: {
+          name: err?.name || "InternalServerError",
+          message: err?.message || "Internal Server Error"
         }
       });
     });

@@ -196,9 +196,26 @@ class Handler {
 
     async list(req: any, res: any, next: any) {
         try {
-            let { query } = req;
+            let { query, headers } = req;
+            let decoded: any = {};
+            if (headers?.authorization) {
+                let token = headers.authorization.split(" ")[1];
+                if (token) {
+                    try {
+                        decoded = await jsonWebToken.verify(token);
+                    } catch {
+                        // ignore error in testing or invalid token
+                    }
+                }
+            }
+
             let filterQuery: any = {};
             let and_conditions: any = [];
+
+            const roleCode = decoded?.role?.code;
+            if (typeof roleCode === 'string' && roleCode.toUpperCase() === 'USER') {
+                and_conditions.push({ status: { $ne: 'new' } });
+            }
 
             if (!(typeof query?.is_active === 'undefined')) {
                 filterQuery.is_active = query?.is_active === 'true' || query?.is_active === true;
