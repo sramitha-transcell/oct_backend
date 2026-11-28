@@ -4232,9 +4232,23 @@ var Handler4 = class {
   }
   async list(req, res, next) {
     try {
-      let { query } = req;
+      let { query, headers } = req;
+      let decoded = {};
+      if (headers?.authorization) {
+        let token = headers.authorization.split(" ")[1];
+        if (token) {
+          try {
+            decoded = await jsonWebToken4.verify(token);
+          } catch {
+          }
+        }
+      }
       let filterQuery = {};
       let and_conditions = [];
+      const roleCode = decoded?.role?.code;
+      if (typeof roleCode === "string" && roleCode.toUpperCase() === "USER") {
+        and_conditions.push({ status: { $ne: "new" } });
+      }
       if (!(typeof query?.is_active === "undefined")) {
         filterQuery.is_active = query?.is_active === "true" || query?.is_active === true;
       }
@@ -4262,8 +4276,12 @@ var Handler4 = class {
       if (!(typeof query?.page_no === "undefined") && parseInt(query?.page_no) !== 0) {
         page_no = parseInt(query?.page_no);
       }
-      if (and_conditions.length > 0)
-        filterQuery = { "$and": and_conditions };
+      if (and_conditions.length > 0) {
+        filterQuery = {
+          ...filterQuery,
+          "$and": and_conditions
+        };
+      }
       let resp = await newService4.list(filterQuery, per_page, page_no, sort);
       return res.status(200).json(apiResponse.SUCCESS_RESP_WITH_PAGINATION(resp?.pagination, resp?.resp, "AdventitiousAgents retrieved Successfully"));
     } catch (err) {
