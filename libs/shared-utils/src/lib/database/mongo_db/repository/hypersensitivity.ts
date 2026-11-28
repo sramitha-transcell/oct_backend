@@ -41,10 +41,53 @@ const buildHypersensitivityAggregationPipeline = (
     query: any,
     sort: any,
     skip?: number,
-    limit?: number
+    limit?: number,
+    excludeHeavyFields: boolean = false
 ) => {
     const projectCollection = Project.collection.collectionName;
     const normalizedQuery = normalizeQuery(query);
+
+    const projectStage: Record<string, any> = {
+        _id: 0,
+        id: '$id',
+        project_id: '$project_id',
+        category: '$category',
+        drug_name: '$drug_name',
+        batch_no: '$batch_no',
+        analysis_types: '$analysis_types',
+        input_images_received: '$input_images_received',
+        errors: '$errors',
+        cd25_file: '$cd25_file',
+        ifngamma_file: '$ifngamma_file',
+        status: '$status',
+        is_active: '$is_active',
+        created_by_id: '$created_by_id',
+        updated_by_id: '$updated_by_id',
+        createdAt: '$createdAt',
+        updatedAt: '$updatedAt',
+        project: {
+            $cond: {
+                if: { $ifNull: ['$project_details', false] },
+                then: {
+                    id: '$project_details.id',
+                    project_name: '$project_details.project_name',
+                    project_unique_id: '$project_details.project_unique_id',
+                    batch_no: '$project_details.batch_no',
+                    experimental_model: '$project_details.experimental_model',
+                    test_drug: '$project_details.test_drug',
+                    reference_drug: '$project_details.reference_drug',
+                    status: '$project_details.status',
+                    is_active: '$project_details.is_active',
+                },
+                else: null,
+            },
+        },
+    };
+
+    if (!excludeHeavyFields) {
+        projectStage.results = '$results';
+        projectStage.graphs = '$graphs';
+    }
 
     const pipeline: mongoose.PipelineStage[] = [
         { $match: normalizedQuery },
@@ -63,44 +106,7 @@ const buildHypersensitivityAggregationPipeline = (
             },
         },
         {
-            $project: {
-                _id: 0,
-                id: '$id',
-                project_id: '$project_id',
-                category: '$category',
-                drug_name: '$drug_name',
-                batch_no: '$batch_no',
-                analysis_types: '$analysis_types',
-                input_images_received: '$input_images_received',
-                results: '$results',
-                errors: '$errors',
-                graphs: '$graphs',
-                cd25_file: '$cd25_file',
-                ifngamma_file: '$ifngamma_file',
-                status: '$status',
-                is_active: '$is_active',
-                created_by_id: '$created_by_id',
-                updated_by_id: '$updated_by_id',
-                createdAt: '$createdAt',
-                updatedAt: '$updatedAt',
-                project: {
-                    $cond: {
-                        if: { $ifNull: ['$project_details', false] },
-                        then: {
-                            id: '$project_details.id',
-                            project_name: '$project_details.project_name',
-                            project_unique_id: '$project_details.project_unique_id',
-                            batch_no: '$project_details.batch_no',
-                            experimental_model: '$project_details.experimental_model',
-                            test_drug: '$project_details.test_drug',
-                            reference_drug: '$project_details.reference_drug',
-                            status: '$project_details.status',
-                            is_active: '$project_details.is_active',
-                        },
-                        else: null,
-                    },
-                },
-            },
+            $project: projectStage,
         },
     ];
 
@@ -147,7 +153,7 @@ const ListHypersensitivity = async (query: any, per_page: number, page_no: numbe
 
     if (per_page === -1) {
         const resp = await Hypersensitivity.aggregate(
-            buildHypersensitivityAggregationPipeline(query, sort)
+            buildHypersensitivityAggregationPipeline(query, sort, undefined, undefined, true)
         ).exec();
 
         const pagination = {
@@ -163,7 +169,7 @@ const ListHypersensitivity = async (query: any, per_page: number, page_no: numbe
     const skip_record = (page_no - 1) * per_page;
 
     const resp = await Hypersensitivity.aggregate(
-        buildHypersensitivityAggregationPipeline(query, sort, skip_record, per_page)
+        buildHypersensitivityAggregationPipeline(query, sort, skip_record, per_page, true)
     ).exec();
 
     const total_pages = Math.ceil(total_record / per_page);

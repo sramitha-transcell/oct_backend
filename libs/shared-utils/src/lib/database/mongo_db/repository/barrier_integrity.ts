@@ -6,7 +6,8 @@ const buildBarrierIntegrityAggregationPipeline = (
     query: any,
     sort: any,
     skip?: number,
-    limit?: number
+    limit?: number,
+    isList: boolean = false
 ) => {
     const projectCollection = Project.collection.collectionName;
 
@@ -30,6 +31,50 @@ const buildBarrierIntegrityAggregationPipeline = (
         });
     }
 
+    const projectStage: Record<string, any> = {
+        _id: 0,
+        id: '$id',
+        project_id: '$project_id',
+        category: '$category',
+        groups: '$groups',
+        status: '$status',
+        is_active: '$is_active',
+        created_by_id: '$created_by_id',
+        updated_by_id: '$updated_by_id',
+        createdAt: '$createdAt',
+        updatedAt: '$updatedAt',
+        project: {
+            $cond: {
+                if: { $ifNull: ['$project_details', false] },
+                then: {
+                    id: '$project_details.id',
+                    project_name: '$project_details.project_name',
+                    project_unique_id: '$project_details.project_unique_id',
+                    batch_no: '$project_details.batch_no',
+                    experimental_model: '$project_details.experimental_model',
+                    test_drug: '$project_details.test_drug',
+                    reference_drug: '$project_details.reference_drug',
+                    status: '$project_details.status',
+                    is_active: '$project_details.is_active',
+                },
+                else: null,
+            },
+        },
+    };
+
+    if (!isList) {
+        projectStage.input_payload = '$input_payload';
+        projectStage.calculation_method = '$calculation_method';
+        projectStage.membrane_area = '$membrane_area';
+        projectStage.blank_resistance = '$blank_resistance';
+        projectStage.group_types = '$group_types';
+        projectStage.raw_resistance = '$raw_resistance';
+        projectStage.sample_minus_blank = '$sample_minus_blank';
+        projectStage.teer_values = '$teer_values';
+        projectStage.results = '$results';
+        projectStage.graphs = '$graphs';
+    }
+
     const pipeline: mongoose.PipelineStage[] = [
         { $match: normalizedQuery },
         {
@@ -47,46 +92,7 @@ const buildBarrierIntegrityAggregationPipeline = (
             },
         },
         {
-            $project: {
-                _id: 0,
-                id: '$id',
-                project_id: '$project_id',
-                category: '$category',
-                input_payload: '$input_payload',
-                calculation_method: '$calculation_method',
-                membrane_area: '$membrane_area',
-                blank_resistance: '$blank_resistance',
-                groups: '$groups',
-                group_types: '$group_types',
-                raw_resistance: '$raw_resistance',
-                sample_minus_blank: '$sample_minus_blank',
-                teer_values: '$teer_values',
-                results: '$results',
-                graphs: '$graphs',
-                status: '$status',
-                is_active: '$is_active',
-                created_by_id: '$created_by_id',
-                updated_by_id: '$updated_by_id',
-                createdAt: '$createdAt',
-                updatedAt: '$updatedAt',
-                project: {
-                    $cond: {
-                        if: { $ifNull: ['$project_details', false] },
-                        then: {
-                            id: '$project_details.id',
-                            project_name: '$project_details.project_name',
-                            project_unique_id: '$project_details.project_unique_id',
-                            batch_no: '$project_details.batch_no',
-                            experimental_model: '$project_details.experimental_model',
-                            test_drug: '$project_details.test_drug',
-                            reference_drug: '$project_details.reference_drug',
-                            status: '$project_details.status',
-                            is_active: '$project_details.is_active',
-                        },
-                        else: null,
-                    },
-                },
-            },
+            $project: projectStage,
         },
     ];
 
@@ -153,7 +159,7 @@ const ListBarrierIntegrity = async (
 
     if (per_page === -1) {
         const resp = await BarrierIntegrity.aggregate(
-            buildBarrierIntegrityAggregationPipeline(query, sort)
+            buildBarrierIntegrityAggregationPipeline(query, sort, undefined, undefined, true)
         ).exec();
 
         const pagination = {
@@ -169,7 +175,7 @@ const ListBarrierIntegrity = async (
     const skip_record = (page_no - 1) * per_page;
 
     const resp = await BarrierIntegrity.aggregate(
-        buildBarrierIntegrityAggregationPipeline(query, sort, skip_record, per_page)
+        buildBarrierIntegrityAggregationPipeline(query, sort, skip_record, per_page, true)
     ).exec();
 
     const total_pages = Math.ceil(total_record / per_page);

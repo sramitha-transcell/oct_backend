@@ -6,7 +6,8 @@ const buildAdventitiousAgentsAggregationPipeline = (
     query: any,
     sort: any,
     skip?: number,
-    limit?: number
+    limit?: number,
+    isList: boolean = false
 ) => {
     const projectCollection = Project.collection.collectionName;
 
@@ -16,6 +17,48 @@ const buildAdventitiousAgentsAggregationPipeline = (
     }
     if (normalizedQuery.project_id !== undefined && !isNaN(Number(normalizedQuery.project_id))) {
         normalizedQuery.project_id = Number(normalizedQuery.project_id);
+    }
+
+    const projectStage: Record<string, any> = {
+        _id: 0,
+        id: '$id',
+        project_id: '$project_id',
+        category: '$category',
+        sample_id: '$sample_id',
+        sample_type: '$sample_type',
+        extraction_method: '$extraction_method',
+        assay: '$assay',
+        cutoff: '$cutoff',
+        result: '$result',
+        detected_targets: '$detected_targets',
+        invalid_targets: '$invalid_targets',
+        status: '$status',
+        is_active: '$is_active',
+        created_by_id: '$created_by_id',
+        updated_by_id: '$updated_by_id',
+        createdAt: '$createdAt',
+        updatedAt: '$updatedAt',
+        project: {
+            $cond: {
+                if: { $ifNull: ['$project_details', false] },
+                then: {
+                    id: '$project_details.id',
+                    project_name: '$project_details.project_name',
+                    project_unique_id: '$project_details.project_unique_id',
+                    batch_no: '$project_details.batch_no',
+                    experimental_model: '$project_details.experimental_model',
+                    test_drug: '$project_details.test_drug',
+                    reference_drug: '$project_details.reference_drug',
+                    status: '$project_details.status',
+                    is_active: '$project_details.is_active',
+                },
+                else: null,
+            },
+        },
+    };
+
+    if (!isList) {
+        projectStage.targets = '$targets';
     }
 
     const pipeline: mongoose.PipelineStage[] = [
@@ -35,44 +78,7 @@ const buildAdventitiousAgentsAggregationPipeline = (
             },
         },
         {
-            $project: {
-                _id: 0,
-                id: '$id',
-                project_id: '$project_id',
-                category: '$category',
-                sample_id: '$sample_id',
-                sample_type: '$sample_type',
-                extraction_method: '$extraction_method',
-                assay: '$assay',
-                cutoff: '$cutoff',
-                result: '$result',
-                detected_targets: '$detected_targets',
-                invalid_targets: '$invalid_targets',
-                targets: '$targets',
-                status: '$status',
-                is_active: '$is_active',
-                created_by_id: '$created_by_id',
-                updated_by_id: '$updated_by_id',
-                createdAt: '$createdAt',
-                updatedAt: '$updatedAt',
-                project: {
-                    $cond: {
-                        if: { $ifNull: ['$project_details', false] },
-                        then: {
-                            id: '$project_details.id',
-                            project_name: '$project_details.project_name',
-                            project_unique_id: '$project_details.project_unique_id',
-                            batch_no: '$project_details.batch_no',
-                            experimental_model: '$project_details.experimental_model',
-                            test_drug: '$project_details.test_drug',
-                            reference_drug: '$project_details.reference_drug',
-                            status: '$project_details.status',
-                            is_active: '$project_details.is_active',
-                        },
-                        else: null,
-                    },
-                },
-            },
+            $project: projectStage,
         },
     ];
 
@@ -123,7 +129,7 @@ const ListAdventitiousAgents = async (query: any, per_page: number, page_no: num
 
     if (per_page === -1) {
         const resp = await AdventitiousAgents.aggregate(
-            buildAdventitiousAgentsAggregationPipeline(query, sort)
+            buildAdventitiousAgentsAggregationPipeline(query, sort, undefined, undefined, true)
         ).exec();
 
         const pagination = {
@@ -139,7 +145,7 @@ const ListAdventitiousAgents = async (query: any, per_page: number, page_no: num
     const skip_record = (page_no - 1) * per_page;
 
     const resp = await AdventitiousAgents.aggregate(
-        buildAdventitiousAgentsAggregationPipeline(query, sort, skip_record, per_page)
+        buildAdventitiousAgentsAggregationPipeline(query, sort, skip_record, per_page, true)
     ).exec();
 
     const total_pages = Math.ceil(total_record / per_page);

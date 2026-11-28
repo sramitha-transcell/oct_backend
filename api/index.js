@@ -1365,7 +1365,7 @@ var UpsertGrowthFactorQuantification = async (query, data) => {
 };
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/nociception_assay.ts
-var buildNociceptionAssayAggregationPipeline = (query, sort, skip, limit) => {
+var buildNociceptionAssayAggregationPipeline = (query, sort, skip, limit, isList = false) => {
   const projectCollection = Project.collection.collectionName;
   const normalizedQuery = { ...query };
   if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
@@ -1386,6 +1386,48 @@ var buildNociceptionAssayAggregationPipeline = (query, sort, skip, limit) => {
       return cond;
     });
   }
+  const projectStage = {
+    _id: 0,
+    id: "$id",
+    project_id: "$project_id",
+    category: "$category",
+    markers: "$markers",
+    status: "$status",
+    is_active: "$is_active",
+    created_by_id: "$created_by_id",
+    updated_by_id: "$updated_by_id",
+    createdAt: "$createdAt",
+    updatedAt: "$updatedAt",
+    project: {
+      $cond: {
+        if: { $ifNull: ["$project_details", false] },
+        then: {
+          id: "$project_details.id",
+          project_name: "$project_details.project_name",
+          project_unique_id: "$project_details.project_unique_id",
+          batch_no: "$project_details.batch_no",
+          experimental_model: "$project_details.experimental_model",
+          test_drug: "$project_details.test_drug",
+          reference_drug: "$project_details.reference_drug",
+          status: "$project_details.status",
+          is_active: "$project_details.is_active"
+        },
+        else: null
+      }
+    }
+  };
+  if (!isList) {
+    projectStage.assay_name = "$assay_name";
+    projectStage.calculation_method = "$calculation_method";
+    projectStage.calibrator = "$calibrator";
+    projectStage.samples = "$samples";
+    projectStage.results = "$results";
+    projectStage.graphs = "$graphs";
+    projectStage.images = "$images";
+    projectStage.file = "$file";
+    projectStage.file_url = "$file_url";
+    projectStage.link = "$link";
+  }
   const pipeline = [
     { $match: normalizedQuery },
     {
@@ -1403,46 +1445,7 @@ var buildNociceptionAssayAggregationPipeline = (query, sort, skip, limit) => {
       }
     },
     {
-      $project: {
-        _id: 0,
-        id: "$id",
-        project_id: "$project_id",
-        assay_name: "$assay_name",
-        category: "$category",
-        calculation_method: "$calculation_method",
-        calibrator: "$calibrator",
-        markers: "$markers",
-        samples: "$samples",
-        results: "$results",
-        graphs: "$graphs",
-        images: "$images",
-        file: "$file",
-        file_url: "$file_url",
-        link: "$link",
-        status: "$status",
-        is_active: "$is_active",
-        created_by_id: "$created_by_id",
-        updated_by_id: "$updated_by_id",
-        createdAt: "$createdAt",
-        updatedAt: "$updatedAt",
-        project: {
-          $cond: {
-            if: { $ifNull: ["$project_details", false] },
-            then: {
-              id: "$project_details.id",
-              project_name: "$project_details.project_name",
-              project_unique_id: "$project_details.project_unique_id",
-              batch_no: "$project_details.batch_no",
-              experimental_model: "$project_details.experimental_model",
-              test_drug: "$project_details.test_drug",
-              reference_drug: "$project_details.reference_drug",
-              status: "$project_details.status",
-              is_active: "$project_details.is_active"
-            },
-            else: null
-          }
-        }
-      }
+      $project: projectStage
     }
   ];
   if (sort && Object.keys(sort).length) {
@@ -1485,7 +1488,7 @@ var ListNociceptionAssay = async (query, per_page, page_no, sort) => {
   const total_record = await NociceptionAssay.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await NociceptionAssay.aggregate(
-      buildNociceptionAssayAggregationPipeline(query, sort)
+      buildNociceptionAssayAggregationPipeline(query, sort, void 0, void 0, true)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -1497,7 +1500,7 @@ var ListNociceptionAssay = async (query, per_page, page_no, sort) => {
   }
   const skip_record = (page_no - 1) * per_page;
   const resp = await NociceptionAssay.aggregate(
-    buildNociceptionAssayAggregationPipeline(query, sort, skip_record, per_page)
+    buildNociceptionAssayAggregationPipeline(query, sort, skip_record, per_page, true)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
@@ -1537,7 +1540,7 @@ var UpsertNociceptionAssay = async (query, data) => {
 };
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/adventitious_agents.ts
-var buildAdventitiousAgentsAggregationPipeline = (query, sort, skip, limit) => {
+var buildAdventitiousAgentsAggregationPipeline = (query, sort, skip, limit, isList = false) => {
   const projectCollection = Project.collection.collectionName;
   const normalizedQuery = { ...query };
   if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
@@ -1545,6 +1548,46 @@ var buildAdventitiousAgentsAggregationPipeline = (query, sort, skip, limit) => {
   }
   if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
     normalizedQuery.project_id = Number(normalizedQuery.project_id);
+  }
+  const projectStage = {
+    _id: 0,
+    id: "$id",
+    project_id: "$project_id",
+    category: "$category",
+    sample_id: "$sample_id",
+    sample_type: "$sample_type",
+    extraction_method: "$extraction_method",
+    assay: "$assay",
+    cutoff: "$cutoff",
+    result: "$result",
+    detected_targets: "$detected_targets",
+    invalid_targets: "$invalid_targets",
+    status: "$status",
+    is_active: "$is_active",
+    created_by_id: "$created_by_id",
+    updated_by_id: "$updated_by_id",
+    createdAt: "$createdAt",
+    updatedAt: "$updatedAt",
+    project: {
+      $cond: {
+        if: { $ifNull: ["$project_details", false] },
+        then: {
+          id: "$project_details.id",
+          project_name: "$project_details.project_name",
+          project_unique_id: "$project_details.project_unique_id",
+          batch_no: "$project_details.batch_no",
+          experimental_model: "$project_details.experimental_model",
+          test_drug: "$project_details.test_drug",
+          reference_drug: "$project_details.reference_drug",
+          status: "$project_details.status",
+          is_active: "$project_details.is_active"
+        },
+        else: null
+      }
+    }
+  };
+  if (!isList) {
+    projectStage.targets = "$targets";
   }
   const pipeline = [
     { $match: normalizedQuery },
@@ -1563,44 +1606,7 @@ var buildAdventitiousAgentsAggregationPipeline = (query, sort, skip, limit) => {
       }
     },
     {
-      $project: {
-        _id: 0,
-        id: "$id",
-        project_id: "$project_id",
-        category: "$category",
-        sample_id: "$sample_id",
-        sample_type: "$sample_type",
-        extraction_method: "$extraction_method",
-        assay: "$assay",
-        cutoff: "$cutoff",
-        result: "$result",
-        detected_targets: "$detected_targets",
-        invalid_targets: "$invalid_targets",
-        targets: "$targets",
-        status: "$status",
-        is_active: "$is_active",
-        created_by_id: "$created_by_id",
-        updated_by_id: "$updated_by_id",
-        createdAt: "$createdAt",
-        updatedAt: "$updatedAt",
-        project: {
-          $cond: {
-            if: { $ifNull: ["$project_details", false] },
-            then: {
-              id: "$project_details.id",
-              project_name: "$project_details.project_name",
-              project_unique_id: "$project_details.project_unique_id",
-              batch_no: "$project_details.batch_no",
-              experimental_model: "$project_details.experimental_model",
-              test_drug: "$project_details.test_drug",
-              reference_drug: "$project_details.reference_drug",
-              status: "$project_details.status",
-              is_active: "$project_details.is_active"
-            },
-            else: null
-          }
-        }
-      }
+      $project: projectStage
     }
   ];
   if (sort && Object.keys(sort).length) {
@@ -1631,7 +1637,7 @@ var ListAdventitiousAgents = async (query, per_page, page_no, sort) => {
   const total_record = await AdventitiousAgents.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await AdventitiousAgents.aggregate(
-      buildAdventitiousAgentsAggregationPipeline(query, sort)
+      buildAdventitiousAgentsAggregationPipeline(query, sort, void 0, void 0, true)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -1643,7 +1649,7 @@ var ListAdventitiousAgents = async (query, per_page, page_no, sort) => {
   }
   const skip_record = (page_no - 1) * per_page;
   const resp = await AdventitiousAgents.aggregate(
-    buildAdventitiousAgentsAggregationPipeline(query, sort, skip_record, per_page)
+    buildAdventitiousAgentsAggregationPipeline(query, sort, skip_record, per_page, true)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
@@ -1848,9 +1854,49 @@ var normalizeQuery2 = (query) => {
   }
   return normalized;
 };
-var buildHypersensitivityAggregationPipeline = (query, sort, skip, limit) => {
+var buildHypersensitivityAggregationPipeline = (query, sort, skip, limit, excludeHeavyFields = false) => {
   const projectCollection = Project.collection.collectionName;
   const normalizedQuery = normalizeQuery2(query);
+  const projectStage = {
+    _id: 0,
+    id: "$id",
+    project_id: "$project_id",
+    category: "$category",
+    drug_name: "$drug_name",
+    batch_no: "$batch_no",
+    analysis_types: "$analysis_types",
+    input_images_received: "$input_images_received",
+    errors: "$errors",
+    cd25_file: "$cd25_file",
+    ifngamma_file: "$ifngamma_file",
+    status: "$status",
+    is_active: "$is_active",
+    created_by_id: "$created_by_id",
+    updated_by_id: "$updated_by_id",
+    createdAt: "$createdAt",
+    updatedAt: "$updatedAt",
+    project: {
+      $cond: {
+        if: { $ifNull: ["$project_details", false] },
+        then: {
+          id: "$project_details.id",
+          project_name: "$project_details.project_name",
+          project_unique_id: "$project_details.project_unique_id",
+          batch_no: "$project_details.batch_no",
+          experimental_model: "$project_details.experimental_model",
+          test_drug: "$project_details.test_drug",
+          reference_drug: "$project_details.reference_drug",
+          status: "$project_details.status",
+          is_active: "$project_details.is_active"
+        },
+        else: null
+      }
+    }
+  };
+  if (!excludeHeavyFields) {
+    projectStage.results = "$results";
+    projectStage.graphs = "$graphs";
+  }
   const pipeline = [
     { $match: normalizedQuery },
     {
@@ -1868,44 +1914,7 @@ var buildHypersensitivityAggregationPipeline = (query, sort, skip, limit) => {
       }
     },
     {
-      $project: {
-        _id: 0,
-        id: "$id",
-        project_id: "$project_id",
-        category: "$category",
-        drug_name: "$drug_name",
-        batch_no: "$batch_no",
-        analysis_types: "$analysis_types",
-        input_images_received: "$input_images_received",
-        results: "$results",
-        errors: "$errors",
-        graphs: "$graphs",
-        cd25_file: "$cd25_file",
-        ifngamma_file: "$ifngamma_file",
-        status: "$status",
-        is_active: "$is_active",
-        created_by_id: "$created_by_id",
-        updated_by_id: "$updated_by_id",
-        createdAt: "$createdAt",
-        updatedAt: "$updatedAt",
-        project: {
-          $cond: {
-            if: { $ifNull: ["$project_details", false] },
-            then: {
-              id: "$project_details.id",
-              project_name: "$project_details.project_name",
-              project_unique_id: "$project_details.project_unique_id",
-              batch_no: "$project_details.batch_no",
-              experimental_model: "$project_details.experimental_model",
-              test_drug: "$project_details.test_drug",
-              reference_drug: "$project_details.reference_drug",
-              status: "$project_details.status",
-              is_active: "$project_details.is_active"
-            },
-            else: null
-          }
-        }
-      }
+      $project: projectStage
     }
   ];
   if (sort && Object.keys(sort).length) {
@@ -1930,7 +1939,7 @@ var ListHypersensitivity = async (query, per_page, page_no, sort) => {
   const total_record = await Hypersensitivity.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await Hypersensitivity.aggregate(
-      buildHypersensitivityAggregationPipeline(query, sort)
+      buildHypersensitivityAggregationPipeline(query, sort, void 0, void 0, true)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -1942,7 +1951,7 @@ var ListHypersensitivity = async (query, per_page, page_no, sort) => {
   }
   const skip_record = (page_no - 1) * per_page;
   const resp = await Hypersensitivity.aggregate(
-    buildHypersensitivityAggregationPipeline(query, sort, skip_record, per_page)
+    buildHypersensitivityAggregationPipeline(query, sort, skip_record, per_page, true)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
@@ -2102,7 +2111,7 @@ var ListInducedInflammation = async (query, per_page, page_no, sort) => {
 };
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/mycoplasma_testing.ts
-var buildMycoplasmaTestingAggregationPipeline = (query, sort, skip, limit) => {
+var buildMycoplasmaTestingAggregationPipeline = (query, sort, skip, limit, isList = false) => {
   const projectCollection = Project.collection.collectionName;
   const normalizedQuery = { ...query };
   if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
@@ -2110,6 +2119,43 @@ var buildMycoplasmaTestingAggregationPipeline = (query, sort, skip, limit) => {
   }
   if (normalizedQuery.project_id !== void 0 && !isNaN(Number(normalizedQuery.project_id))) {
     normalizedQuery.project_id = Number(normalizedQuery.project_id);
+  }
+  const projectStage = {
+    _id: 0,
+    id: "$id",
+    project_id: "$project_id",
+    category: "$category",
+    sample_id: "$sample_id",
+    result: "$result",
+    internal_control_ct: "$internal_control_ct",
+    extraction_blank: "$extraction_blank",
+    warnings: "$warnings",
+    status: "$status",
+    is_active: "$is_active",
+    created_by_id: "$created_by_id",
+    updated_by_id: "$updated_by_id",
+    createdAt: "$createdAt",
+    updatedAt: "$updatedAt",
+    project: {
+      $cond: {
+        if: { $ifNull: ["$project_details", false] },
+        then: {
+          id: "$project_details.id",
+          project_name: "$project_details.project_name",
+          project_unique_id: "$project_details.project_unique_id",
+          batch_no: "$project_details.batch_no",
+          experimental_model: "$project_details.experimental_model",
+          test_drug: "$project_details.test_drug",
+          reference_drug: "$project_details.reference_drug",
+          status: "$project_details.status",
+          is_active: "$project_details.is_active"
+        },
+        else: null
+      }
+    }
+  };
+  if (!isList) {
+    projectStage.replicates = "$replicates";
   }
   const pipeline = [
     { $match: normalizedQuery },
@@ -2128,41 +2174,7 @@ var buildMycoplasmaTestingAggregationPipeline = (query, sort, skip, limit) => {
       }
     },
     {
-      $project: {
-        _id: 0,
-        id: "$id",
-        project_id: "$project_id",
-        category: "$category",
-        sample_id: "$sample_id",
-        result: "$result",
-        replicates: "$replicates",
-        internal_control_ct: "$internal_control_ct",
-        extraction_blank: "$extraction_blank",
-        warnings: "$warnings",
-        status: "$status",
-        is_active: "$is_active",
-        created_by_id: "$created_by_id",
-        updated_by_id: "$updated_by_id",
-        createdAt: "$createdAt",
-        updatedAt: "$updatedAt",
-        project: {
-          $cond: {
-            if: { $ifNull: ["$project_details", false] },
-            then: {
-              id: "$project_details.id",
-              project_name: "$project_details.project_name",
-              project_unique_id: "$project_details.project_unique_id",
-              batch_no: "$project_details.batch_no",
-              experimental_model: "$project_details.experimental_model",
-              test_drug: "$project_details.test_drug",
-              reference_drug: "$project_details.reference_drug",
-              status: "$project_details.status",
-              is_active: "$project_details.is_active"
-            },
-            else: null
-          }
-        }
-      }
+      $project: projectStage
     }
   ];
   if (sort && Object.keys(sort).length) {
@@ -2193,7 +2205,7 @@ var ListMycoplasmaTesting = async (query, per_page, page_no, sort) => {
   const total_record = await MycoplasmaTesting.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await MycoplasmaTesting.aggregate(
-      buildMycoplasmaTestingAggregationPipeline(query, sort)
+      buildMycoplasmaTestingAggregationPipeline(query, sort, void 0, void 0, true)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -2205,7 +2217,7 @@ var ListMycoplasmaTesting = async (query, per_page, page_no, sort) => {
   }
   const skip_record = (page_no - 1) * per_page;
   const resp = await MycoplasmaTesting.aggregate(
-    buildMycoplasmaTestingAggregationPipeline(query, sort, skip_record, per_page)
+    buildMycoplasmaTestingAggregationPipeline(query, sort, skip_record, per_page, true)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
@@ -2218,7 +2230,7 @@ var ListMycoplasmaTesting = async (query, per_page, page_no, sort) => {
 };
 
 // libs/shared-utils/src/lib/database/mongo_db/repository/barrier_integrity.ts
-var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit) => {
+var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit, isList = false) => {
   const projectCollection = Project.collection.collectionName;
   const normalizedQuery = { ...query };
   if (normalizedQuery.id !== void 0 && !isNaN(Number(normalizedQuery.id))) {
@@ -2239,6 +2251,48 @@ var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit) => {
       return cond;
     });
   }
+  const projectStage = {
+    _id: 0,
+    id: "$id",
+    project_id: "$project_id",
+    category: "$category",
+    groups: "$groups",
+    status: "$status",
+    is_active: "$is_active",
+    created_by_id: "$created_by_id",
+    updated_by_id: "$updated_by_id",
+    createdAt: "$createdAt",
+    updatedAt: "$updatedAt",
+    project: {
+      $cond: {
+        if: { $ifNull: ["$project_details", false] },
+        then: {
+          id: "$project_details.id",
+          project_name: "$project_details.project_name",
+          project_unique_id: "$project_details.project_unique_id",
+          batch_no: "$project_details.batch_no",
+          experimental_model: "$project_details.experimental_model",
+          test_drug: "$project_details.test_drug",
+          reference_drug: "$project_details.reference_drug",
+          status: "$project_details.status",
+          is_active: "$project_details.is_active"
+        },
+        else: null
+      }
+    }
+  };
+  if (!isList) {
+    projectStage.input_payload = "$input_payload";
+    projectStage.calculation_method = "$calculation_method";
+    projectStage.membrane_area = "$membrane_area";
+    projectStage.blank_resistance = "$blank_resistance";
+    projectStage.group_types = "$group_types";
+    projectStage.raw_resistance = "$raw_resistance";
+    projectStage.sample_minus_blank = "$sample_minus_blank";
+    projectStage.teer_values = "$teer_values";
+    projectStage.results = "$results";
+    projectStage.graphs = "$graphs";
+  }
   const pipeline = [
     { $match: normalizedQuery },
     {
@@ -2256,46 +2310,7 @@ var buildBarrierIntegrityAggregationPipeline = (query, sort, skip, limit) => {
       }
     },
     {
-      $project: {
-        _id: 0,
-        id: "$id",
-        project_id: "$project_id",
-        category: "$category",
-        input_payload: "$input_payload",
-        calculation_method: "$calculation_method",
-        membrane_area: "$membrane_area",
-        blank_resistance: "$blank_resistance",
-        groups: "$groups",
-        group_types: "$group_types",
-        raw_resistance: "$raw_resistance",
-        sample_minus_blank: "$sample_minus_blank",
-        teer_values: "$teer_values",
-        results: "$results",
-        graphs: "$graphs",
-        status: "$status",
-        is_active: "$is_active",
-        created_by_id: "$created_by_id",
-        updated_by_id: "$updated_by_id",
-        createdAt: "$createdAt",
-        updatedAt: "$updatedAt",
-        project: {
-          $cond: {
-            if: { $ifNull: ["$project_details", false] },
-            then: {
-              id: "$project_details.id",
-              project_name: "$project_details.project_name",
-              project_unique_id: "$project_details.project_unique_id",
-              batch_no: "$project_details.batch_no",
-              experimental_model: "$project_details.experimental_model",
-              test_drug: "$project_details.test_drug",
-              reference_drug: "$project_details.reference_drug",
-              status: "$project_details.status",
-              is_active: "$project_details.is_active"
-            },
-            else: null
-          }
-        }
-      }
+      $project: projectStage
     }
   ];
   if (sort && Object.keys(sort).length > 0) {
@@ -2337,7 +2352,7 @@ var ListBarrierIntegrity = async (query, per_page, page_no, sort) => {
   const total_record = await BarrierIntegrity.countDocuments(normalizedQuery);
   if (per_page === -1) {
     const resp2 = await BarrierIntegrity.aggregate(
-      buildBarrierIntegrityAggregationPipeline(query, sort)
+      buildBarrierIntegrityAggregationPipeline(query, sort, void 0, void 0, true)
     ).exec();
     const pagination2 = {
       per_page: total_record,
@@ -2349,7 +2364,7 @@ var ListBarrierIntegrity = async (query, per_page, page_no, sort) => {
   }
   const skip_record = (page_no - 1) * per_page;
   const resp = await BarrierIntegrity.aggregate(
-    buildBarrierIntegrityAggregationPipeline(query, sort, skip_record, per_page)
+    buildBarrierIntegrityAggregationPipeline(query, sort, skip_record, per_page, true)
   ).exec();
   const total_pages = Math.ceil(total_record / per_page);
   const pagination = {
